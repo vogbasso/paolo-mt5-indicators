@@ -9,65 +9,99 @@
 
 ## 🇬🇧 English
 
-`Paolo_Polarity_Alignment` combines Paolo's two core quantitative trading methodologies into a **unified dual-execution display engine**:
-1. **3-MA Polarity System**: Polarity entry (`POL1`) + deep-pullback realignment second position (`POL2` / `D2`).
-2. **4-MA Alignment System**: Strict-with-hold trend cascading ribbon (`ALI`).
+`Paolo_Polarity_Alignment` combines Paolo's quantitative trading methodologies into a **unified dual-execution display engine**:
+1. **Macro Trend Lock**: Regulates trade permissions based on macro regimes (MA 5120 vs MA 81920) and unlock transitions (MA 1280 crossing MA 5120).
+2. **3-MA Polarity System**: Differentiates `POL1-A`, `POL1-B`, and `POL2` execution engines.
 
 > **⚠️ Pure Display Indicator**: This indicator calculates and displays virtual trading setups, levels, and execution tracking on your chart. **It never places any real orders** (no `OrderSend` / automated trading).
 
-### 💰 Recommended Risk Allocation
-* **$25 Risk per system** on a standard **$10,000 account** ($50 total risk when both systems are active).
-* Both systems frequently trade in the same direction and never take contradictory opposite positions.
+### 🔒 1. Macro Trend Lock
+* **Macro Trend Direction**: Bullish (`MA5120 > MA81920`) or Bearish (`MA5120 < MA81920`).
+* **Lock at Crossover**: Whenever MA 5120 crosses MA 81920, a new macro regime begins and **all signals are locked** (`macroUnlocked = false`).
+* **Unlocking Condition**: Occurs at the first crossover of MA 1280 over MA 5120 in the macro trend direction that takes place **after** the macro crossover (MA 1280 crosses above MA 5120 for buy, below MA 5120 for sell).
+* **Persistence**: Once unlocked, trading remains unlocked until the next MA 5120 / MA 81920 crossover.
+* **Bottom Ribbon (0.0 to 1.0)**:
+  * **Gray**: Locked (`macroUnlocked = false`).
+  * **Green**: Unlocked Bullish macro regime.
+  * **Red**: Unlocked Bearish macro regime.
 
-### 🌟 System 1: 3-MA Polarity Rules
+### ☁️ 2. Hybrid Cloud Filter (MA 20480 / MA 81920)
+* When MA 5120 is between MA 20480 and MA 81920, trades require that the close, MA 1280, and the slope of MA 5120 over 1280 bars all agree with the trade direction.
+
+### 🌟 3. Polarity Engine (MA 320, 1280, 5120)
 * **Cloud & Polarity**: Formed by MA 320, 1280, 5120 (`top` and `bot`).
   * Bullish (+1): `MA20 > top`. Bearish (-1): `MA20 < bot`.
-  * Preserves polarity state inside the cloud.
+  * Preserves polarity state between cloud boundaries.
 * **Stop Loss**: Fixed at the previous polarity extreme (`prevExt`).
-* **Entry 1 (POL1)**: First breakout after an MA5/MA20 pullback above the cloud. Max 2 entries per polarity.
-* **Second Position (POL2 / D2)**:
-  * Requires a prior strict alignment (`MA80 > 320 > 1280 > 5120`), followed by a deep pullback (`MA80 & MA320 < MA1280`), followed by a strict realignment.
-  * Stop Loss fixed at `(MA1280 + MA5120) / 2`. Max 2 D2 entries per polarity.
-* **MA 81920 Filter**: Active in M1 (`InpFilterMode = FILTER_AUTO`). Blocks polarity buys below MA 81920 and sells above.
+* **Exit**: Position closes at polarity reversal, marking the exit and result in R.
 
-### 🌟 System 2: Alignment System Rules
-* **Cascading Ribbon**: Strict alignment `MA80 > 320 > 1280 > 5120` (Green), deep pullback / 1280 cross exit (Orange), strict bearish inverse (Red).
-* **Pullback & Breakout**: MA5 / MA20 pullback breakout, stop fixed at `(MA1280 + MA5120) / 2`.
-* **MA 81920 Filter (Alignment)**: Optional independent filter (`InpFilterModeALI = FILTER_AUTO`). Active in M1 by default (halves max drawdown from $3,492 to $1,753 on Gold M1 and $1,233 to $600 on BTC M1). Set to `FILTER_OFF` to allow counter-trend ALI trades against MA 81920.
-  * Note: The Polarity filter and Alignment filter are completely independent.
-* **Filter source** (`InpFilterSource` for Polarity, default `FILTSRC_HYBRID`; `InpFilterSourceALI` for Alignment, default `FILTSRC_MA4`): `FILTSRC_MA4` compares the MA 5120 to the MA 81920, `FILTSRC_PRICE` the close, `FILTSRC_HYBRID` uses the MA 5120 vs MA 81920 outside the 20480/81920 cloud and, when the MA 5120 is inside the cloud, allows only the direction where the close, the MA 1280 and the MA 5120 slope (vs 1280 bars ago) all agree. Gold M1 2009-2026, POL1 + POL2: hybrid +$18,861, max drawdown $1,340 (MA 5120 source: +$16,546, $1,487). ALI: hybrid +$16,436, $2,830, 2 losing years out of 18 (MA 5120 source: +$12,987, $1,956, 3 losing years). The hybrid source was tested on Gold; on BTC M1 the MA 5120 source did better.
+### 🎯 4. POL1-A vs POL1-B Execution
+First entry of each new polarity cycle in the unlocked macro trend direction:
+* **Trigger**: MA 5 / MA 20 pullback beyond the 3-MA cloud followed by a breakout of the frozen extreme level. Max 1 POL1 per polarity cycle.
+* **POL1-A**: MA 1280 on the correct side of MA 5120 AND MA 5120 on the correct side of MA 81920:
+  * Buy: `MA1280 > MA5120 > MA81920`.
+  * Sell: `MA1280 < MA5120 < MA81920`.
+* **POL1-B**: MA 1280 on the wrong side of MA 5120 but correct side of MA 81920:
+  * Buy: `MA5120 > MA1280 > MA81920`.
+  * Sell: `MA5120 < MA1280 < MA81920`.
+* **Disallowed**: No POL1 if MA 1280 is on the wrong side of MA 81920.
+
+### 💎 5. Updated POL2 Rules
+Max 1 POL2 per polarity cycle, requiring an open macro lock in the macro trend direction:
+* **Initial Strict Alignment**: `MA80 > MA320 > MA1280 > MA5120` (buy) or `MA80 < MA320 < MA1280 < MA5120` (sell).
+* **Deep Pullback**: `MA80` **alone** crosses back beyond MA 1280 (for buy: `MA80 < MA1280` while `MA320 > MA1280`; for sell: `MA80 > MA1280` while `MA320 < MA1280`).
+* **Realignment**: Strict alignment regained (`MA80 > 320 > 1280 > 5120` for buy; inverse for sell).
+* **Trigger**: MA 5 beyond MA 20 records extreme; as soon as MA 5 crosses MA 20, that level is frozen; entry on breakout.
+* **Stop Loss**: Midpoint `(MA1280 + MA5120) / 2` at entry (minimum 0.15% distance).
 
 ---
 
 ## 🇫🇷 Français
 
-`Paolo_Polarity_Alignment` réunit les deux grands systèmes quantitatifs de trading de Paolo au sein d'un **moteur d'affichage combiné** :
-1. **Système de Polarité 3 Moyennes** : Entrée 1 (`POL1`) + Deuxième position sur réalignement (`POL2` / `D2`).
-2. **Système Alignement 4 Moyennes** : Ruban strict avec maintien (`ALI`).
+`Paolo_Polarity_Alignment` réunit les méthodologies de trading quantitatif de Paolo au sein d'un **moteur d'affichage combiné** :
+1. **Verrou de Tendance Longue** : Régule l'autorisation des signaux selon le régime macro (MM5120 vs MM81920) et le déverrouillage (MM1280 croisant la MM5120).
+2. **Système de Polarité 3 Moyennes** : Moteur d'exécution séparant `POL1-A`, `POL1-B` et `POL2`.
 
 > **⚠️ Indicateur d'Affichage Pur** : Cet indicateur calcule et affiche les configurations, niveaux et résultats de trades virtuels sur votre graphique. **Il ne passe aucun ordre sur le marché** (aucun `OrderSend` / pas de trading automatique).
 
-### 💰 Dimensionnement du Risque Recommandé
-* **25 $ de risque par système** pour un capital de **10 000 $** (soit 50 $ de risque total si les deux systèmes sont en position simultanément).
-* Les deux systèmes convergent très souvent dans le même sens et ne prennent jamais de positions contradictoires.
+### 🔒 1. Verrou de Tendance Longue
+* **Sens de la Tendance Longue** : Acheteuse (`MM5120 > MM81920`) ou Vendeuse (`MM5120 < MM81920`).
+* **Verrouillage au Croisement** : À chaque croisement MM5120 / MM81920, la tendance longue commence et **tous les signaux sont verrouillés** (`macroUnlocked = false`).
+* **Condition de Déverrouillage** : Au premier croisement de la MM1280 sur la MM5120 dans le sens de la tendance longue survenu **après** le croisement MM5120/MM81920 (MM1280 croise au-dessus de MM5120 pour l'achat, sous MM5120 pour la vente).
+* **Persistance** : Une fois déverrouillé, tout reste permis jusqu'au prochain croisement MM5120 / MM81920 (nouveau verrou).
+* **Ruban du Bas (0.0 à 1.0)** :
+  * **Gris** : Verrouillé (`macroUnlocked = false`).
+  * **Vert** : Déverrouillé acheteur.
+  * **Rouge** : Déverrouillé vendeur.
 
-### 🌟 Système 1 : Règles de la Polarité 3 Moyennes
-* **Nuage de Fond** : Défini par `top = max(MM320, 1280, 5120)` et `bot = min(MM320, 1280, 5120)`.
+### ☁️ 2. Règle du Cloud Hybride (MM 20480 / MM 81920)
+* Si la MM5120 se trouve entre la MM20480 et la MM81920, un signal n'est valide que si le cours (clôture), la MM1280 et la pente de la MM5120 sur 1280 bougies sont tous alignés dans le sens du trade.
+
+### 🌟 3. Polarité 3 Moyennes (MM 320, 1280, 5120)
+* **Nuage de Fond** : `top = max(MM320, 1280, 5120)` et `bot = min(MM320, 1280, 5120)`.
   * Acheteuse (+1) : `MM20 > top`. Vendeuse (-1) : `MM20 < bot`.
-  * Mémorise l'état entre les bornes.
-* **Stop Loss** : Fixé sur l'extrême du cycle précédent (`prevExt`).
-* **Entrée 1 (POL1)** : Première cassure après pullback MM5 / MM20 au-delà du nuage. Maximum 2 entrées par polarité.
-* **Deuxième Position D2 (POL2)** :
-  * Exige un alignement strict initial, suivi d'un pullback profond (`MM80 et MM320 < MM1280`), puis d'un réalignement strict.
-  * Stop Loss fixé au milieu `(MM1280 + MM5120) / 2`. Maximum 2 entrées D2 par polarité.
-* **Filtre MM81920** : Actif par défaut en M1 (`FILTER_AUTO`). Bloque les achats sous la MM81920 et les ventes au-dessus.
+  * Maintien de l'état précédent entre les bornes.
+* **Stop Loss** : Extrême de la polarité précédente (`prevExt`).
+* **Sortie** : À l'inversion de polarité, marquant la sortie avec le résultat en R.
 
-### 🌟 Système 2 : Règles de l'Alignement
-* **Ruban Strict avec Maintien** : Vert à l'alignement strict `MM80 > 320 > 1280 > 5120`, orange sur pullback profond ou croisement 1280/5120, rouge symétrique.
-* **Trade Virtuel** : Pullback MM5 / MM20, stop au milieu MM1280 / MM5120, sortie à la première barre orange.
-* **Filtre MM81920 (Alignement)** : Filtre indépendant optionnel (`InpFilterModeALI = FILTER_AUTO`). Actif par défaut en M1 (divise le drawdown max par deux : de 3 492 $ à 1 753 $ sur Gold M1 et de 1 233 $ à 600 $ sur BTC M1). Mettre sur `FILTER_OFF` pour autoriser les trades ALI à contre-tendance de la MM81920 (ex. en mode « achat seulement » ou « vente seulement »).
-  * Remarque : Les filtres de la polarité et de l'alignement sont totalement indépendants.
-* **Source du filtre** (`InpFilterSource` pour la polarité, par défaut `FILTSRC_HYBRID` ; `InpFilterSourceALI` pour l'alignement, par défaut `FILTSRC_MA4`) : `FILTSRC_MA4` compare la MM5120 à la MM81920, `FILTSRC_PRICE` la clôture, `FILTSRC_HYBRID` utilise la MM5120 contre la MM81920 hors du cloud 20480/81920 et, quand la MM5120 est dans le cloud, n'autorise que le sens où la clôture, la MM1280 et la pente de la MM5120 (par rapport à il y a 1280 bougies) sont d'accord. Or M1 2009-2026, POL1 + POL2 : hybride +18 861 $, baisse max 1 340 $ (source MM5120 : +16 546 $, 1 487 $). ALI : hybride +16 436 $, 2 830 $, 2 années perdantes sur 18 (source MM5120 : +12 987 $, 1 956 $, 3 années perdantes). La source hybride a été testée sur l'or ; sur le BTC M1, la source MM5120 fait mieux.
+### 🎯 4. Distinction POL1-A et POL1-B
+Première entrée de chaque nouvelle polarité dans le sens de la tendance longue déverrouillée :
+* **Déclencheur** : Pullback MM5 / MM20 au-delà du nuage des 3 MM puis cassure du plus haut/bas figé. Maximum 1 POL1 par cycle de polarité.
+* **POL1-A** : MM1280 du bon côté de MM5120 ET MM5120 du bon côté de MM81920 :
+  * Achat : `MM1280 > MM5120 > MM81920`.
+  * Vente : `MM1280 < MM5120 < MM81920`.
+* **POL1-B** : MM1280 du mauvais côté de MM5120 mais du bon côté de MM81920 :
+  * Achat : `MM5120 > MM1280 > MM81920`.
+  * Vente : `MM5120 < MM1280 < MM81920`.
+* **Interdiction** : Aucun POL1 si la MM1280 est du mauvais côté de la MM81920.
+
+### 💎 5. Nouvelles Règles Validées de POL2
+Un seul POL2 par cycle de polarité, verrou ouvert et dans le sens de la tendance longue :
+* **Alignement Strict Initial** : `MM80 > MM320 > MM1280 > MM5120` (achat) ou inverse (vente).
+* **Pullback Profond** : La **MM80 SEULE** repasse sous la MM1280 (à l'achat : `MM80 < MM1280` et `MM320 > MM1280` ; inverse à la vente).
+* **Réalignement** : Réalignement strict (`MM80 > 320 > 1280 > 5120` à l'achat, inverse à la vente).
+* **Déclencheur** : MM5 au-dessus de MM20 note le plus haut ; dès que MM5 passe sous MM20, ce niveau est figé ; signal à la cassure.
+* **Stop Loss** : Milieu `(MM1280 + MM5120) / 2` lors du signal (distance minimum 0.15 %).
 
 ---
 
