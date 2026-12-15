@@ -9,6 +9,8 @@ A professional suite of quantitative trading indicators for MetaTrader 5 (MT5), 
 
 ---
 
+### 🌐 Language / Langue : [🇬🇧 English](#-flagship-indicator-paolo-polarity--alignment) | [🇫🇷 Français](#-indicateur-phare--paolo-polarity--alignment)
+
 ## ⭐ Flagship Indicator: Paolo Polarity + Alignment
 
 The most complete and best-performing system of the suite: one indicator that tells you **whether to trade, in which direction, where to enter, where to place the stop and when to exit**.
@@ -27,6 +29,25 @@ The most complete and best-performing system of the suite: one indicator that te
 👉 [Read the guide](docs/Paolo_Polarity_Alignment.md) · [Full backtest](docs/backtests/Backtest_Paolo_Polarity_Alignment.md)
 
 > Simulated historical results. Past performance does not guarantee future results.
+
+## ⭐ Indicateur phare : Paolo Polarity + Alignment
+
+Le système le plus complet et le plus performant de la suite : un seul indicateur qui vous dit **s'il faut trader, dans quel sens, où entrer, où placer le stop et quand sortir**.
+
+- 🔒 **Verrou de tendance longue** : ne trade que dans le sens de la tendance longue (MM5120 contre MM81920), déverrouillé au premier croisement MM1280 / MM5120 — écarte les faux changements de tendance.
+- 🌟 **Polarité 3 moyennes** (MM20 contre MM320 / MM1280 / MM5120) avec trois types de signaux : **POL1-A** (reprise de la tendance), **POL1-B** (retour après un pullback profond), **POL2** (confirmation après le réalignement strict).
+- 📏 **Ruban d'alignement** (MM80 / MM320 / MM1280 / MM5120) en observation.
+- 💼 **Mode investisseur** : achats seulement, en un seul réglage.
+- 🖥️ Affichage uniquement : niveaux d'entrée, stops, sorties et résultats en R — aucun ordre passé.
+
+| Or M1, 2010 → 2026 (risque de 50 $ par position) | Gain | Baisse max | Années perdantes |
+|---|---|---|---|
+| Les deux sens | +19 383 $ | 1 389 $ | **1 / 17** |
+| Mode investisseur (achats seulement) | +11 499 $ | 914 $ | 2 / 17 |
+
+👉 [Lire le guide](docs/Paolo_Polarity_Alignment.md#-français) · [Backtest complet](docs/backtests/Backtest_Paolo_Polarity_Alignment.md#-français)
+
+> Résultats historiques simulés. Les performances passées ne préjugent pas des performances futures.
 
 ---
 
