@@ -24,7 +24,7 @@
 * **Filter Disabled Mode** (`InpFilterMode = FILTER_OFF` or outside M1 when `FILTER_AUTO`): signals in both directions are permitted without lock or cloud constraints. The Macro ribbon is drawn in dark gray with `"MACRO: filter off"` on status line 2.
 * **Subwindow Ribbon Bands**:
   * **Polarity Ribbon (1.1 -> 1.5)**: Green (Bullish), Red (Bearish), Gray (Neutral).
-  * **Alignment Ribbon (0.5 -> 0.9)**: Drawn when `InpShowALI = true`. Green (Strict Bull), Red (Strict Bear), Orange (Neutral / Exit).
+  * **Alignment Ribbon (0.5 -> 0.9)**: Drawn by default (`InpShowAliRibbon = true`). Green (Strict Bull), Red (Strict Bear), Orange (Neutral / Exit). Signals and trading levels can be enabled independently (`InpShowAliSignals = false` by default).
   * **Macro Lock Ribbon (0.0 -> 0.4)**: Gray (Locked / Filter Off), Green (Unlocked Bullish), Red (Unlocked Bearish).
 * **Unlock Marker**: Gold arrow in subwindow at level 0.45 (`InpShowUnlockMark`), paired with a dotted vertical chart line and "Unlock buy" / "Unlock sell" text.
 
@@ -78,7 +78,7 @@ Max 1 POL2 per polarity cycle, requiring an open macro lock in the macro trend d
 * **Filtre désactivé** (`InpFilterMode = FILTER_OFF` ou hors M1 en `FILTER_AUTO`) : les signaux sont permis dans les deux sens sans contrainte de verrou ni de cloud. Le ruban macro s'affiche en gris foncé avec la mention `"MACRO: filtre désactivé"` en ligne 2.
 * **Trois Bandes de Ruban en sous-fenêtre** :
   * **Ruban Polarité (1.1 à 1.5)** : Vert (Acheteur), Rouge (Vendeur), Gris (Neutre).
-  * **Ruban Alignement (0.5 à 0.9)** : Affiché si `InpShowALI = true`. Vert (Strict Achat), Rouge (Strict Vente), Orange (Neutre / Sortie).
+  * **Ruban Alignement (0.5 à 0.9)** : Affiché par défaut (`InpShowAliRibbon = true`). Vert (Strict Achat), Rouge (Strict Vente), Orange (Neutre / Sortie). Les signaux et niveaux de trade sont activables séparément (`InpShowAliSignals = false` par défaut).
   * **Ruban Verrou Macro (0.0 à 0.4)** : Gris (Verrouillé / Filtre off), Vert (Déverrouillé Achat), Rouge (Déverrouillé Vente).
 * **Marqueur de déverrouillage** : Flèche dorée dans la sous-fenêtre à 0.45 (`InpShowUnlockMark`), accompagnée d'une ligne verticale pointillée sur le graphique avec le libellé « Déverrouillage achat » ou « Déverrouillage vente ».
 

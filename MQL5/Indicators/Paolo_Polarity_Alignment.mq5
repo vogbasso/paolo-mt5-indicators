@@ -114,7 +114,8 @@ input color              InpColorPol2Buy        = clrLimeGreen; // Couleur POL2 
 input color              InpColorPol2Sell       = clrMagenta;   // Couleur POL2 Vente / POL2 Sell Color
 
 input group "=== 3. Système 2 : Alignement / System 2: Alignment ==="
-input bool               InpShowALI             = false;        // [ ] Afficher Système Alignement / Show Alignment
+input bool               InpShowAliRibbon       = true;         // [✔] Afficher le ruban Alignement / Show Alignment ribbon
+input bool               InpShowAliSignals      = false;        // [ ] Afficher les signaux ALI / Show ALI signals
 input ENUM_TRADE_DIR     InpDirectionALI        = DIR_BOTH;     // Direction autorisée ALI / Allowed ALI Direction
 input color              InpColorAliBuy         = clrLime;      // Couleur ALI Achat / ALI Buy Color
 input color              InpColorAliSell        = clrCrimson;   // Couleur ALI Vente / ALI Sell Color
@@ -1133,8 +1134,8 @@ int OnCalculate(const int rates_total,
       st.aliRibbonState = aliHoldSt;
       BufferAliHold[i]  = (double)aliHoldSt;
 
-      // Ruban Alignement (0.5 -> 0.9) : tracé uniquement si InpShowALI = true
-      if(InpShowALI)
+      // Ruban Alignement (0.5 -> 0.9) : tracé uniquement si InpShowAliRibbon = true
+      if(InpShowAliRibbon)
       {
          BufferAliLow[i]   = 0.5;
          BufferAliHigh[i]  = 0.9;
@@ -1165,7 +1166,7 @@ int OnCalculate(const int rates_total,
       }
 
       // Alignment Virtual Trade Engine
-      if(InpShowALI)
+      if(InpShowAliSignals)
       {
          bool dirAllowed = (InpDirectionALI == DIR_BOTH) || (InpDirectionALI == DIR_BUY_ONLY && aliHoldSt == 1) || (InpDirectionALI == DIR_SELL_ONLY && aliHoldSt == -1);
 
@@ -1568,6 +1569,35 @@ int OnCalculate(const int rates_total,
             string alertMsg = StringFormat("[POL2] Signal %s %s | SL: %s [%s] [%s]", (stClosed.tradeD2.tradeDir==1?"ACHAT":"VENTE"), DoubleToString(stClosed.tradeD2.entryPrice, _Digits), DoubleToString(stClosed.tradeD2.slPrice, _Digits), _Symbol, tfStr);
             Alert(alertMsg);
             if(InpEnablePush) SendNotification(alertMsg);
+         }
+
+         // 5. ALI Sorties & Entrées
+         if(InpShowAliSignals)
+         {
+            if(stClosed.tradeALI.exitReason != 0)
+            {
+               string alertMsg = "";
+               if(stClosed.tradeALI.exitReason == 1)
+                  alertMsg = StringFormat("[ALI] Stop -1.0R sur %s [%s]", _Symbol, tfStr);
+               else if(stClosed.tradeALI.exitReason == 3)
+                  alertMsg = isFrench ? StringFormat("[ALI] Sortie ruban orange (pullback profond) %+.1fR sur %s [%s]", stClosed.tradeALI.exitR, _Symbol, tfStr)
+                                      : StringFormat("[ALI] Exit orange ribbon (deep pullback) %+.1fR on %s [%s]", stClosed.tradeALI.exitR, _Symbol, tfStr);
+               else if(stClosed.tradeALI.exitReason == 4)
+                  alertMsg = isFrench ? StringFormat("[ALI] Sortie ruban orange (croisement 1280-5120) %+.1fR sur %s [%s]", stClosed.tradeALI.exitR, _Symbol, tfStr)
+                                      : StringFormat("[ALI] Exit orange ribbon (1280-5120 cross) %+.1fR on %s [%s]", stClosed.tradeALI.exitR, _Symbol, tfStr);
+
+               if(alertMsg != "")
+               {
+                  Alert(alertMsg);
+                  if(InpEnablePush) SendNotification(alertMsg);
+               }
+            }
+            if(stClosed.tradeALI.active && (!stPrior.tradeALI.active || stClosed.tradeALI.entryTime != stPrior.tradeALI.entryTime))
+            {
+               string alertMsg = StringFormat("[ALI] Signal %s %s | SL: %s [%s] [%s]", (stClosed.tradeALI.tradeDir==1?"ACHAT":"VENTE"), DoubleToString(stClosed.tradeALI.entryPrice, _Digits), DoubleToString(stClosed.tradeALI.slPrice, _Digits), _Symbol, tfStr);
+               Alert(alertMsg);
+               if(InpEnablePush) SendNotification(alertMsg);
+            }
          }
 
          lastAlertTime = barTime;
