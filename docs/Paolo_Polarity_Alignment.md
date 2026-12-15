@@ -20,10 +20,13 @@
 * **Lock at Crossover**: Whenever MA 5120 crosses MA 81920, a new macro regime begins and **all signals are locked** (`macroUnlocked = false`).
 * **Unlocking Condition**: Occurs at the first crossover of MA 1280 over MA 5120 in the macro trend direction that takes place **after** the macro crossover (MA 1280 crosses above MA 5120 for buy, below MA 5120 for sell).
 * **Persistence**: Once unlocked, trading remains unlocked until the next MA 5120 / MA 81920 crossover.
-* **Bottom Ribbon (0.0 to 1.0)**:
-  * **Gray**: Locked (`macroUnlocked = false`).
-  * **Green**: Unlocked Bullish macro regime.
-  * **Red**: Unlocked Bearish macro regime.
+* **History Requirement**: At least **82,000 M1 bars** must be available in MT5 chart history (*Tools > Options > Charts > Max bars in chart*). If history is insufficient, line 2 displays `"MACRO: not enough history (81920 bars required)"` and POL signals are blocked.
+* **Filter Disabled Mode** (`InpFilterMode = FILTER_OFF` or outside M1 when `FILTER_AUTO`): signals in both directions are permitted without lock or cloud constraints. The Macro ribbon is drawn in dark gray with `"MACRO: filter off"` on status line 2.
+* **Subwindow Ribbon Bands**:
+  * **Polarity Ribbon (1.1 -> 1.5)**: Green (Bullish), Red (Bearish), Gray (Neutral).
+  * **Alignment Ribbon (0.5 -> 0.9)**: Drawn when `InpShowALI = true`. Green (Strict Bull), Red (Strict Bear), Orange (Neutral / Exit).
+  * **Macro Lock Ribbon (0.0 -> 0.4)**: Gray (Locked / Filter Off), Green (Unlocked Bullish), Red (Unlocked Bearish).
+* **Unlock Marker**: Gold arrow in subwindow at level 0.45 (`InpShowUnlockMark`), paired with a dotted vertical chart line and "Unlock buy" / "Unlock sell" text.
 
 ### ☁️ 2. Hybrid Cloud Filter (MA 20480 / MA 81920)
 * When MA 5120 is between MA 20480 and MA 81920, trades require that the close, MA 1280, and the slope of MA 5120 over 1280 bars all agree with the trade direction.
@@ -49,7 +52,9 @@ First entry of each new polarity cycle in the unlocked macro trend direction:
 ### 💎 5. Updated POL2 Rules
 Max 1 POL2 per polarity cycle, requiring an open macro lock in the macro trend direction:
 * **Initial Strict Alignment**: `MA80 > MA320 > MA1280 > MA5120` (buy) or `MA80 < MA320 < MA1280 < MA5120` (sell).
-* **Deep Pullback**: `MA80` **alone** crosses back beyond MA 1280 (for buy: `MA80 < MA1280` while `MA320 > MA1280`; for sell: `MA80 > MA1280` while `MA320 < MA1280`).
+* **Deep Pullback**: `MA80` **alone** crosses back beyond MA 1280:
+  * Buy: `MA80 < MA1280` (no condition on MA320).
+  * Sell: `MA80 > MA1280` (no condition on MA320).
 * **Realignment**: Strict alignment regained (`MA80 > 320 > 1280 > 5120` for buy; inverse for sell).
 * **Trigger**: MA 5 beyond MA 20 records extreme; as soon as MA 5 crosses MA 20, that level is frozen; entry on breakout.
 * **Stop Loss**: Midpoint `(MA1280 + MA5120) / 2` at entry (minimum 0.15% distance).
@@ -69,10 +74,13 @@ Max 1 POL2 per polarity cycle, requiring an open macro lock in the macro trend d
 * **Verrouillage au Croisement** : À chaque croisement MM5120 / MM81920, la tendance longue commence et **tous les signaux sont verrouillés** (`macroUnlocked = false`).
 * **Condition de Déverrouillage** : Au premier croisement de la MM1280 sur la MM5120 dans le sens de la tendance longue survenu **après** le croisement MM5120/MM81920 (MM1280 croise au-dessus de MM5120 pour l'achat, sous MM5120 pour la vente).
 * **Persistance** : Une fois déverrouillé, tout reste permis jusqu'au prochain croisement MM5120 / MM81920 (nouveau verrou).
-* **Ruban du Bas (0.0 à 1.0)** :
-  * **Gris** : Verrouillé (`macroUnlocked = false`).
-  * **Vert** : Déverrouillé acheteur.
-  * **Rouge** : Déverrouillé vendeur.
+* **Exigence d'historique** : Au moins **82 000 bougies M1** doivent être chargées (*Outils > Options > Graphiques > Barres max*). Si l'historique est insuffisant, la ligne 2 affiche `"MACRO: historique insuffisant (81920 bougies requises)"` et les signaux POL sont bloqués.
+* **Filtre désactivé** (`InpFilterMode = FILTER_OFF` ou hors M1 en `FILTER_AUTO`) : les signaux sont permis dans les deux sens sans contrainte de verrou ni de cloud. Le ruban macro s'affiche en gris foncé avec la mention `"MACRO: filtre désactivé"` en ligne 2.
+* **Trois Bandes de Ruban en sous-fenêtre** :
+  * **Ruban Polarité (1.1 à 1.5)** : Vert (Acheteur), Rouge (Vendeur), Gris (Neutre).
+  * **Ruban Alignement (0.5 à 0.9)** : Affiché si `InpShowALI = true`. Vert (Strict Achat), Rouge (Strict Vente), Orange (Neutre / Sortie).
+  * **Ruban Verrou Macro (0.0 à 0.4)** : Gris (Verrouillé / Filtre off), Vert (Déverrouillé Achat), Rouge (Déverrouillé Vente).
+* **Marqueur de déverrouillage** : Flèche dorée dans la sous-fenêtre à 0.45 (`InpShowUnlockMark`), accompagnée d'une ligne verticale pointillée sur le graphique avec le libellé « Déverrouillage achat » ou « Déverrouillage vente ».
 
 ### ☁️ 2. Règle du Cloud Hybride (MM 20480 / MM 81920)
 * Si la MM5120 se trouve entre la MM20480 et la MM81920, un signal n'est valide que si le cours (clôture), la MM1280 et la pente de la MM5120 sur 1280 bougies sont tous alignés dans le sens du trade.
@@ -98,7 +106,9 @@ Première entrée de chaque nouvelle polarité dans le sens de la tendance longu
 ### 💎 5. Nouvelles Règles Validées de POL2
 Un seul POL2 par cycle de polarité, verrou ouvert et dans le sens de la tendance longue :
 * **Alignement Strict Initial** : `MM80 > MM320 > MM1280 > MM5120` (achat) ou inverse (vente).
-* **Pullback Profond** : La **MM80 SEULE** repasse sous la MM1280 (à l'achat : `MM80 < MM1280` et `MM320 > MM1280` ; inverse à la vente).
+* **Pullback Profond** : La **MM80 SEULE** repasse sous la MM1280 :
+  * Achat : `MM80 < MM1280` (sans condition sur la MM320).
+  * Vente : `MM80 > MM1280` (sans condition sur la MM320).
 * **Réalignement** : Réalignement strict (`MM80 > 320 > 1280 > 5120` à l'achat, inverse à la vente).
 * **Déclencheur** : MM5 au-dessus de MM20 note le plus haut ; dès que MM5 passe sous MM20, ce niveau est figé ; signal à la cassure.
 * **Stop Loss** : Milieu `(MM1280 + MM5120) / 2` lors du signal (distance minimum 0.15 %).

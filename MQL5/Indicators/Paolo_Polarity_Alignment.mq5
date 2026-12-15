@@ -11,8 +11,8 @@
 #property indicator_minimum 0.0
 #property indicator_maximum 2.4
 
-#property indicator_buffers 9
-#property indicator_plots   4
+#property indicator_buffers 13
+#property indicator_plots   6
 
 //--- Plot 1: Polarity Ribbon (Top Band 1.1 -> 1.5)
 #property indicator_label1  "Polarity Ribbon"
@@ -21,24 +21,37 @@
 #property indicator_style1  STYLE_SOLID
 #property indicator_width1  4
 
-//--- Plot 2: Macro Trend Lock Ribbon (Bottom Band 0.0 -> 1.0)
-#property indicator_label2  "Macro Lock Ribbon"
+//--- Plot 2: Alignment Ribbon (Middle Band 0.5 -> 0.9)
+#property indicator_label2  "Alignment Ribbon"
 #property indicator_type2   DRAW_COLOR_HISTOGRAM2
-#property indicator_color2  clrLimeGreen, clrCrimson, clrDimGray
+#property indicator_color2  clrLimeGreen, clrCrimson, clrOrange
 #property indicator_style2  STYLE_SOLID
 #property indicator_width2  4
 
-//--- Plot 3: Macro Unlock Marker
-#property indicator_label3  "Macro Unlock Marker"
-#property indicator_type3   DRAW_ARROW
+//--- Plot 3: Macro Trend Lock Ribbon (Bottom Band 0.0 -> 0.4)
+#property indicator_label3  "Macro Lock Ribbon"
+#property indicator_type3   DRAW_COLOR_HISTOGRAM2
+#property indicator_color3  clrLimeGreen, clrCrimson, clrDimGray
 #property indicator_style3  STYLE_SOLID
-#property indicator_width3  2
+#property indicator_width3  4
 
-//--- Plot 4: Continuation Alignment Marker
-#property indicator_label4  "Alignment Marker"
+//--- Plot 4: Macro Unlock Marker
+#property indicator_label4  "Macro Unlock Marker"
 #property indicator_type4   DRAW_ARROW
 #property indicator_style4  STYLE_SOLID
 #property indicator_width4  2
+
+//--- Plot 5: Alignment Start: 1280 cross
+#property indicator_label5  "Alignment: 1280 cross"
+#property indicator_type5   DRAW_ARROW
+#property indicator_style5  STYLE_SOLID
+#property indicator_width5  2
+
+//--- Plot 6: Alignment Start: continuation
+#property indicator_label6  "Alignment: continuation"
+#property indicator_type6   DRAW_ARROW
+#property indicator_style6  STYLE_SOLID
+#property indicator_width6  2
 
 //+------------------------------------------------------------------+
 //| Enums                                                            |
@@ -55,13 +68,6 @@ enum ENUM_FILTER_MODE
    FILTER_AUTO = 0, // Auto (M1 uniquement / M1 only)
    FILTER_ON   = 1, // Toujours actif / Always on
    FILTER_OFF  = 2  // Désactivé / Disabled
-};
-
-enum ENUM_FILTER_SRC
-{
-   FILTSRC_MA4    = 0, // MM 4 (5120) vs MM81920
-   FILTSRC_PRICE  = 1, // Prix de clôture vs MM81920 / Close vs MA81920
-   FILTSRC_HYBRID = 2  // Hybride cloud 20480/81920 / Hybrid cloud 20480/81920
 };
 
 enum ENUM_TRADE_DIR
@@ -92,8 +98,10 @@ input group "=== 2. Système 1 : Polarité / System 1: Polarity ==="
 input bool               InpShowPOL             = true;         // [✔] Afficher Système Polarité / Show Polarity
 input ENUM_TRADE_DIR     InpDirectionPOL        = DIR_BOTH;     // Direction autorisée POL / Allowed POL Direction
 input ENUM_FILTER_MODE   InpFilterMode          = FILTER_AUTO;  // Filtre MM81920 / Macro Trend Lock Mode
-input int                InpCloudMA             = 20480;          // MM du cloud hybride / Hybrid cloud MA (20480)
-input int                InpHybridSlope         = 1280;           // Pente MM5120 sur N bougies / MA5120 slope bars (1280)
+input int                InpCloudMA             = 20480;        // MM du cloud hybride / Hybrid cloud MA (20480)
+input int                InpHybridSlope         = 1280;         // Pente MM5120 sur N bougies / MA5120 slope bars (1280)
+input bool               InpShowUnlockMark      = true;         // [✔] Marqueur déverrouillage macro / Show Unlock Mark
+input color              InpColorUnlock         = clrGold;      // Couleur déverrouillage macro / Unlock Color
 input bool               InpEnablePOL1A         = true;         // [✔] Activer POL1-A / Enable POL1-A
 input bool               InpEnablePOL1B         = true;         // [✔] Activer POL1-B / Enable POL1-B
 input bool               InpEnablePOL2          = true;         // [✔] Activer POL2 / Enable POL2
@@ -110,8 +118,8 @@ input bool               InpShowALI             = false;        // [ ] Afficher 
 input ENUM_TRADE_DIR     InpDirectionALI        = DIR_BOTH;     // Direction autorisée ALI / Allowed ALI Direction
 input color              InpColorAliBuy         = clrLime;      // Couleur ALI Achat / ALI Buy Color
 input color              InpColorAliSell        = clrCrimson;   // Couleur ALI Vente / ALI Sell Color
-input bool               InpShowAlignMarks      = false;        // [ ] Afficher marqueurs déverrouillage dans sous-fenêtre
-input color              InpColorCross          = clrGold;      // Couleur déverrouillage / Unlock color
+input bool               InpShowAlignMarks      = false;        // [ ] Afficher marqueurs alignement dans sous-fenêtre
+input color              InpColorCross          = clrDodgerBlue;// Couleur croisement 1280 / 1280 cross color
 input color              InpColorCont           = clrMagenta;   // Couleur continuation / Continuation color
 
 input group "=== 4. Télémétrie Graphique / Chart Telemetry ==="
@@ -136,17 +144,21 @@ double BufferPolColor[];
 double BufferAliLow[];
 double BufferAliHigh[];
 double BufferAliColor[];
+double BufferLockLow[];
+double BufferLockHigh[];
+double BufferLockColor[];
+double BufferUnlock[];
 double BufferCross1280[];
 double BufferContinuation[];
 double BufferAliHold[];
 
 int      h_fast, h_sig, h_ma1, h_ma2, h_ma3, h_ma4, h_filt, h_atr;
 int      h_mid = INVALID_HANDLE;   // MM20480 du cloud hybride
-bool     hybridNeeded = false;
 bool     isFrench = false;
 bool     firstRun = true;
 datetime lastAlertTime = 0;
 string   objPrefix = "";
+static bool g_warnedHistory = false;
 
 // State Structures
 struct VirtualTrade
@@ -397,15 +409,19 @@ int OnInit()
 
    objPrefix = StringFormat("PPA_%d_%d_%d_%d_", InpMA1, InpMA2, InpMA3, InpMA4);
 
-   SetIndexBuffer(0, BufferPolLow,       INDICATOR_DATA);
-   SetIndexBuffer(1, BufferPolHigh,      INDICATOR_DATA);
-   SetIndexBuffer(2, BufferPolColor,     INDICATOR_COLOR_INDEX);
-   SetIndexBuffer(3, BufferAliLow,       INDICATOR_DATA);
-   SetIndexBuffer(4, BufferAliHigh,      INDICATOR_DATA);
-   SetIndexBuffer(5, BufferAliColor,     INDICATOR_COLOR_INDEX);
-   SetIndexBuffer(6, BufferCross1280,    INDICATOR_DATA);
-   SetIndexBuffer(7, BufferContinuation, INDICATOR_DATA);
-   SetIndexBuffer(8, BufferAliHold,      INDICATOR_CALCULATIONS);
+   SetIndexBuffer(0,  BufferPolLow,       INDICATOR_DATA);
+   SetIndexBuffer(1,  BufferPolHigh,      INDICATOR_DATA);
+   SetIndexBuffer(2,  BufferPolColor,     INDICATOR_COLOR_INDEX);
+   SetIndexBuffer(3,  BufferAliLow,       INDICATOR_DATA);
+   SetIndexBuffer(4,  BufferAliHigh,      INDICATOR_DATA);
+   SetIndexBuffer(5,  BufferAliColor,     INDICATOR_COLOR_INDEX);
+   SetIndexBuffer(6,  BufferLockLow,      INDICATOR_DATA);
+   SetIndexBuffer(7,  BufferLockHigh,     INDICATOR_DATA);
+   SetIndexBuffer(8,  BufferLockColor,    INDICATOR_COLOR_INDEX);
+   SetIndexBuffer(9,  BufferUnlock,       INDICATOR_DATA);
+   SetIndexBuffer(10, BufferCross1280,    INDICATOR_DATA);
+   SetIndexBuffer(11, BufferContinuation, INDICATOR_DATA);
+   SetIndexBuffer(12, BufferAliHold,      INDICATOR_CALCULATIONS);
 
    // Plot 1: Polarity Ribbon (1.1 -> 1.5)
    PlotIndexSetInteger(0, PLOT_COLOR_INDEXES, 3);
@@ -414,42 +430,56 @@ int OnInit()
    PlotIndexSetInteger(0, PLOT_LINE_COLOR, 2, clrDimGray);   // Undefined
    PlotIndexSetDouble(0,  PLOT_EMPTY_VALUE, EMPTY_VALUE);
 
-   // Plot 2: Macro Trend Lock Ribbon (0.0 -> 1.0)
+   // Plot 2: Alignment Ribbon (0.5 -> 0.9)
    PlotIndexSetInteger(1, PLOT_COLOR_INDEXES, 3);
-   PlotIndexSetInteger(1, PLOT_LINE_COLOR, 0, clrLimeGreen); // Unlocked Bullish
-   PlotIndexSetInteger(1, PLOT_LINE_COLOR, 1, clrCrimson);   // Unlocked Bearish
-   PlotIndexSetInteger(1, PLOT_LINE_COLOR, 2, clrDimGray);   // Locked
+   PlotIndexSetInteger(1, PLOT_LINE_COLOR, 0, clrLimeGreen); // Bullish
+   PlotIndexSetInteger(1, PLOT_LINE_COLOR, 1, clrCrimson);   // Bearish
+   PlotIndexSetInteger(1, PLOT_LINE_COLOR, 2, clrOrange);    // Neutral
    PlotIndexSetDouble(1,  PLOT_EMPTY_VALUE, EMPTY_VALUE);
 
-   // Plot 3: Macro Unlock Marker
-   PlotIndexSetInteger(2, PLOT_DRAW_TYPE, InpShowAlignMarks ? DRAW_ARROW : DRAW_NONE);
-   PlotIndexSetInteger(2, PLOT_ARROW, 117);
-   PlotIndexSetInteger(2, PLOT_LINE_COLOR, InpColorCross);
-   PlotIndexSetInteger(2, PLOT_LINE_WIDTH, 2);
+   // Plot 3: Macro Trend Lock Ribbon (0.0 -> 0.4)
+   PlotIndexSetInteger(2, PLOT_COLOR_INDEXES, 3);
+   PlotIndexSetInteger(2, PLOT_LINE_COLOR, 0, clrLimeGreen); // Unlocked Bullish
+   PlotIndexSetInteger(2, PLOT_LINE_COLOR, 1, clrCrimson);   // Unlocked Bearish
+   PlotIndexSetInteger(2, PLOT_LINE_COLOR, 2, clrDimGray);   // Locked / Disabled
    PlotIndexSetDouble(2,  PLOT_EMPTY_VALUE, EMPTY_VALUE);
 
-   // Plot 4: Continuation Alignment Marker
-   PlotIndexSetInteger(3, PLOT_DRAW_TYPE, InpShowAlignMarks ? DRAW_ARROW : DRAW_NONE);
-   PlotIndexSetInteger(3, PLOT_ARROW, 159);
-   PlotIndexSetInteger(3, PLOT_LINE_COLOR, InpColorCont);
+   // Plot 4: Macro Unlock Marker
+   PlotIndexSetInteger(3, PLOT_DRAW_TYPE, InpShowUnlockMark ? DRAW_ARROW : DRAW_NONE);
+   PlotIndexSetInteger(3, PLOT_ARROW, 233);
+   PlotIndexSetInteger(3, PLOT_LINE_COLOR, InpColorUnlock);
    PlotIndexSetInteger(3, PLOT_LINE_WIDTH, 2);
    PlotIndexSetDouble(3,  PLOT_EMPTY_VALUE, EMPTY_VALUE);
 
+   // Plot 5: Alignment Start: 1280 cross
+   PlotIndexSetInteger(4, PLOT_DRAW_TYPE, InpShowAlignMarks ? DRAW_ARROW : DRAW_NONE);
+   PlotIndexSetInteger(4, PLOT_ARROW, 117);
+   PlotIndexSetInteger(4, PLOT_LINE_COLOR, InpColorCross);
+   PlotIndexSetInteger(4, PLOT_LINE_WIDTH, 2);
+   PlotIndexSetDouble(4,  PLOT_EMPTY_VALUE, EMPTY_VALUE);
+
+   // Plot 6: Alignment Start: continuation
+   PlotIndexSetInteger(5, PLOT_DRAW_TYPE, InpShowAlignMarks ? DRAW_ARROW : DRAW_NONE);
+   PlotIndexSetInteger(5, PLOT_ARROW, 159);
+   PlotIndexSetInteger(5, PLOT_LINE_COLOR, InpColorCont);
+   PlotIndexSetInteger(5, PLOT_LINE_WIDTH, 2);
+   PlotIndexSetDouble(5,  PLOT_EMPTY_VALUE, EMPTY_VALUE);
+
    int maxMA = MathMax(MathMax(InpMA1, InpMA2), MathMax(InpMA3, InpMA4));
-   PlotIndexSetInteger(0, PLOT_DRAW_BEGIN, maxMA);
-   PlotIndexSetInteger(1, PLOT_DRAW_BEGIN, maxMA);
-   PlotIndexSetInteger(2, PLOT_DRAW_BEGIN, maxMA);
-   PlotIndexSetInteger(3, PLOT_DRAW_BEGIN, maxMA);
+   for(int p = 0; p < 6; p++)
+      PlotIndexSetInteger(p, PLOT_DRAW_BEGIN, maxMA);
 
    IndicatorSetInteger(INDICATOR_LEVELS, 0);
 
    string shortName = StringFormat("Paolo Polarity + Alignment (%d/%d/%d/%d)", InpMA1, InpMA2, InpMA3, InpMA4);
    IndicatorSetString(INDICATOR_SHORTNAME, shortName);
 
-   PlotIndexSetString(0, PLOT_LABEL, isFrench ? "Ruban Polarité (3MM)" : "Polarity Ribbon (3MA)");
-   PlotIndexSetString(1, PLOT_LABEL, isFrench ? "Ruban Verrou Macro (5120/81920)" : "Macro Lock Ribbon (5120/81920)");
-   PlotIndexSetString(2, PLOT_LABEL, isFrench ? "Déverrouillage Macro (1280/5120)" : "Macro Unlock (1280/5120)");
-   PlotIndexSetString(3, PLOT_LABEL, isFrench ? "Alignement" : "Alignment");
+   PlotIndexSetString(0, PLOT_LABEL, isFrench ? "Ruban Polarité (1.1-1.5)" : "Polarity Ribbon (1.1-1.5)");
+   PlotIndexSetString(1, PLOT_LABEL, isFrench ? "Ruban Alignement (0.5-0.9)" : "Alignment Ribbon (0.5-0.9)");
+   PlotIndexSetString(2, PLOT_LABEL, isFrench ? "Ruban Verrou Macro (0.0-0.4)" : "Macro Lock Ribbon (0.0-0.4)");
+   PlotIndexSetString(3, PLOT_LABEL, isFrench ? "Déverrouillage Macro (1280/5120)" : "Macro Unlock (1280/5120)");
+   PlotIndexSetString(4, PLOT_LABEL, isFrench ? "Alignement : croisement 1280" : "Alignment: 1280 cross");
+   PlotIndexSetString(5, PLOT_LABEL, isFrench ? "Alignement : continuation" : "Alignment: continuation");
 
    h_fast   = iMA(_Symbol, _Period, InpFast,     0, InpMAMethod, InpPrice);
    h_sig    = iMA(_Symbol, _Period, InpSignal,   0, InpMAMethod, InpPrice);
@@ -458,19 +488,16 @@ int OnInit()
    h_ma3    = iMA(_Symbol, _Period, InpMA3,      0, InpMAMethod, InpPrice);
    h_ma4    = iMA(_Symbol, _Period, InpMA4,      0, InpMAMethod, InpPrice);
    h_filt   = iMA(_Symbol, _Period, InpFilterMA, 0, InpMAMethod, InpPrice);
+   h_mid    = iMA(_Symbol, _Period, InpCloudMA,  0, InpMAMethod, InpPrice);
    h_atr    = iATR(_Symbol, _Period, 14);
 
    if(h_fast == INVALID_HANDLE || h_sig == INVALID_HANDLE || h_ma1 == INVALID_HANDLE || 
       h_ma2 == INVALID_HANDLE || h_ma3 == INVALID_HANDLE || h_ma4 == INVALID_HANDLE || 
-      h_filt == INVALID_HANDLE || h_atr == INVALID_HANDLE)
+      h_filt == INVALID_HANDLE || h_mid == INVALID_HANDLE || h_atr == INVALID_HANDLE)
    {
       Print(isFrench ? "Erreur initialisation handles MA." : "Failed to initialize MA handles.");
       return INIT_FAILED;
    }
-
-   hybridNeeded = true;
-   h_mid = iMA(_Symbol, _Period, InpCloudMA, 0, InpMAMethod, InpPrice);
-   if(h_mid == INVALID_HANDLE) return INIT_FAILED;
 
    return INIT_SUCCEEDED;
 }
@@ -490,22 +517,6 @@ void OnDeinit(const int reason)
    ObjectsDeleteAll(0, objPrefix);
 }
 
-//--- Sens autorisés par le filtre MM81920 selon la source choisie
-void SetDirFilter(const ENUM_FILTER_SRC src, const double v4, const double cl, const double fV,
-                  const bool hybOK, const bool inCloud, const bool hBuy, const bool hSell,
-                  bool &okBuy, bool &okSell)
-{
-   if(src == FILTSRC_HYBRID)
-   {
-      if(!hybOK)  { okBuy = false; okSell = false; return; }
-      if(inCloud) { okBuy = hBuy;  okSell = hSell; return; }
-      okBuy = (v4 > fV); okSell = (v4 < fV);
-      return;
-   }
-   double s = (src == FILTSRC_PRICE) ? cl : v4;
-   okBuy  = (s > fV);
-   okSell = (s < fV);
-}
 
 //+------------------------------------------------------------------+
 int OnCalculate(const int rates_total,
@@ -538,11 +549,23 @@ int OnCalculate(const int rates_total,
 
    bool filterActive = (InpFilterMode == FILTER_ON || (InpFilterMode == FILTER_AUTO && _Period == PERIOD_M1));
 
-   if(BarsCalculated(h_filt) < rates_total)
-      return 0;
+   // Avertissement historique insuffisant pour la MM81920
+   bool hasEnoughHistory = (rates_total >= InpFilterMA + 10);
+   if(filterActive && !hasEnoughHistory)
+   {
+      if(!g_warnedHistory)
+      {
+         Print(isFrench ? "MACRO: historique insuffisant (81920 bougies requises)"
+                        : "MACRO: not enough history (81920 bars required)");
+         g_warnedHistory = true;
+      }
+   }
 
-   if(BarsCalculated(h_mid) < rates_total)
-      return 0;
+   if(filterActive && hasEnoughHistory)
+   {
+      if(BarsCalculated(h_filt) < rates_total) return 0;
+      if(BarsCalculated(h_mid) < rates_total)  return 0;
+   }
 
    if(firstRun)
    {
@@ -571,16 +594,25 @@ int OnCalculate(const int rates_total,
    if(CopyBuffer(h_ma3,    0, 0, to_copy, a3) != to_copy) return 0;
    if(CopyBuffer(h_ma4,    0, 0, to_copy, a4) != to_copy) return 0;
    if(CopyBuffer(h_atr,    0, 0, to_copy, atr) != to_copy) return 0;
-   if(CopyBuffer(h_filt, 0, 0, to_copy, mFilt) != to_copy) return 0;
+
+   bool filtCopied = false;
+   if(hasEnoughHistory && CopyBuffer(h_filt, 0, 0, to_copy, mFilt) == to_copy)
+      filtCopied = true;
 
    double mMid[], a4x[];
    ArraySetAsSeries(mMid, false);
    ArraySetAsSeries(a4x, false);
    int base_x = 0;
-   if(CopyBuffer(h_mid, 0, 0, to_copy, mMid) != to_copy) return 0;
-   int ext = MathMin(rates_total, to_copy + InpHybridSlope);
-   if(CopyBuffer(h_ma4, 0, 0, ext, a4x) != ext) return 0;
-   base_x = rates_total - ext;
+   bool midCopied = false;
+   if(hasEnoughHistory && CopyBuffer(h_mid, 0, 0, to_copy, mMid) == to_copy)
+   {
+      int ext = MathMin(rates_total, to_copy + InpHybridSlope);
+      if(CopyBuffer(h_ma4, 0, 0, ext, a4x) == ext)
+      {
+         base_x = rates_total - ext;
+         midCopied = true;
+      }
+   }
 
    int base_idx = rates_total - to_copy;
 
@@ -592,6 +624,7 @@ int OnCalculate(const int rates_total,
 
    for(int i = start; i < rates_total; i++)
    {
+      BufferUnlock[i]       = EMPTY_VALUE;
       BufferCross1280[i]    = EMPTY_VALUE;
       BufferContinuation[i] = EMPTY_VALUE;
       datetime cTime = time[i];
@@ -600,8 +633,8 @@ int OnCalculate(const int rates_total,
       if(prev_calculated > 0)
       {
          string tStr = IntegerToString((long)cTime);
-         string prefixes[3] = {"P1_", "P2_", "AL_"};
-         for(int p=0; p<3; p++)
+         string prefixes[4] = {"P1_", "P2_", "AL_", "MACRO_"};
+         for(int p=0; p<4; p++)
          {
             string pr = objPrefix + prefixes[p];
             if(ObjectFind(0, pr + "E_" + tStr) >= 0)        { ObjectDelete(0, pr + "E_" + tStr); objChanged = true; }
@@ -624,6 +657,9 @@ int OnCalculate(const int rates_total,
          BufferAliLow[i]    = EMPTY_VALUE;
          BufferAliHigh[i]   = EMPTY_VALUE;
          BufferAliColor[i]  = 2;
+         BufferLockLow[i]   = EMPTY_VALUE;
+         BufferLockHigh[i]  = EMPTY_VALUE;
+         BufferLockColor[i] = 2;
          BufferAliHold[i]   = 0.0;
          FullState emp; ZeroMemory(emp);
          g_stateHistory[i] = emp;
@@ -644,10 +680,12 @@ int OnCalculate(const int rates_total,
       double val2      = a2[k];
       double val3      = a3[k];
       double val4      = a4[k];
-      double fV        = mFilt[k];
+      double fV        = (filtCopied && ArraySize(mFilt) > k) ? mFilt[k] : 0.0;
 
       int k_prev = (i > 0) ? (i - 1 - base_idx) : 0;
       if(k_prev < 0) k_prev = 0;
+      double val1_p = a1[k_prev];
+      double val2_p = a2[k_prev];
       double val3_p = a3[k_prev];
       double val4_p = a4[k_prev];
 
@@ -662,7 +700,8 @@ int OnCalculate(const int rates_total,
       // 0. VERROU DE TENDANCE LONGUE (MA5120 vs MA81920 + MA1280/5120)
       // ==============================================================
       int curMacro = 0;
-      if(fV > 0.0 && fV != EMPTY_VALUE && i >= InpFilterMA - 1)
+      bool hasFiltVal = (filterActive && hasEnoughHistory && fV > 0.0 && fV != EMPTY_VALUE && i >= InpFilterMA - 1);
+      if(hasFiltVal)
       {
          if(val4 > fV)      curMacro = 1;
          else if(val4 < fV) curMacro = -1;
@@ -670,54 +709,76 @@ int OnCalculate(const int rates_total,
 
       if(filterActive)
       {
-         // Nouveau cycle de tendance longue -> VERROUILLAGE
-         if(curMacro != 0 && curMacro != st.macroTrend)
+         if(!hasEnoughHistory)
          {
-            st.macroTrend    = curMacro;
+            st.macroTrend    = 0;
             st.macroUnlocked = false;
          }
-
-         // Condition de déverrouillage : 1er croisement MA1280 sur MA5120 dans le sens de la tendance longue
-         if(st.macroTrend != 0 && !st.macroUnlocked)
+         else
          {
-            if(st.macroTrend == 1 && val3 > val4 && val3_p <= val4_p)
+            // Nouveau cycle de tendance longue -> VERROUILLAGE
+            if(curMacro != 0 && curMacro != st.macroTrend)
             {
-               st.macroUnlocked = true;
-               st.unlockTrigger = 1;
-               BufferCross1280[i] = 1.05;
+               st.macroTrend    = curMacro;
+               st.macroUnlocked = false;
             }
-            else if(st.macroTrend == -1 && val3 < val4 && val3_p >= val4_p)
+
+            // Condition de déverrouillage : 1er croisement MA1280 sur MA5120 dans le sens de la tendance longue
+            if(st.macroTrend != 0 && !st.macroUnlocked)
             {
-               st.macroUnlocked = true;
-               st.unlockTrigger = -1;
-               BufferCross1280[i] = 1.05;
+               if(st.macroTrend == 1 && val3 > val4 && val3_p <= val4_p)
+               {
+                  st.macroUnlocked = true;
+                  st.unlockTrigger = 1;
+                  BufferUnlock[i]  = 0.45;
+                  if(InpPriceVLine)
+                  {
+                     DrawPriceVLine("MACRO_V_" + IntegerToString((long)cTime), cTime, InpColorUnlock);
+                     DrawCustomText("MACRO_TXT_" + IntegerToString((long)cTime), cTime, cHigh + curATR, isFrench ? "Déverrouillage achat" : "Unlock buy", InpColorUnlock, ANCHOR_LOWER);
+                  }
+               }
+               else if(st.macroTrend == -1 && val3 < val4 && val3_p >= val4_p)
+               {
+                  st.macroUnlocked = true;
+                  st.unlockTrigger = -1;
+                  BufferUnlock[i]  = 0.45;
+                  if(InpPriceVLine)
+                  {
+                     DrawPriceVLine("MACRO_V_" + IntegerToString((long)cTime), cTime, InpColorUnlock);
+                     DrawCustomText("MACRO_TXT_" + IntegerToString((long)cTime), cTime, cLow - curATR, isFrench ? "Déverrouillage vente" : "Unlock sell", InpColorUnlock, ANCHOR_UPPER);
+                  }
+               }
             }
          }
       }
       else
       {
-         st.macroTrend = (val4 > fV) ? 1 : -1;
+         // Filtre désactivé : autoriser les deux sens, pas de verrou
+         st.macroTrend    = (val4 > fV) ? 1 : -1;
          st.macroUnlocked = true;
       }
 
-      // Ruban bas (0.0 -> 1.0) : gris = verrouillé ; vert = acheteur déverrouillé ; rouge = vendeur déverrouillé
-      BufferAliLow[i]  = 0.0;
-      BufferAliHigh[i] = 1.0;
-      if(!st.macroUnlocked)
-         BufferAliColor[i] = 2; // Gris (verrouillé)
+      // Ruban Verrou Macro (0.0 -> 0.4) : gris = verrouillé ou filtre off ; vert = acheteur déverrouillé ; rouge = vendeur déverrouillé
+      BufferLockLow[i]  = 0.0;
+      BufferLockHigh[i] = 0.4;
+      if(!filterActive)
+         BufferLockColor[i] = 2; // Gris foncé (filtre désactivé)
+      else if(!st.macroUnlocked)
+         BufferLockColor[i] = 2; // Gris (verrouillé)
       else
-         BufferAliColor[i] = (st.macroTrend == 1) ? 0 : 1; // Vert si achat, Rouge si vente
+         BufferLockColor[i] = (st.macroTrend == 1) ? 0 : 1; // Vert si achat, Rouge si vente
 
       // Règle du cloud 20480/81920
+      bool inCloud = false;
       bool passCloud = true;
-      if(fV > 0.0 && fV != EMPTY_VALUE && i >= InpCloudMA - 1)
+      if(filterActive && hasFiltVal && midCopied && i >= InpCloudMA - 1)
       {
          double mid = mMid[k];
          int kx = i - base_x;
          if(mid > 0.0 && mid != EMPTY_VALUE && kx - InpHybridSlope >= 0)
          {
             double cLo = MathMin(mid, fV), cHi = MathMax(mid, fV);
-            bool inCloud = (val4 > cLo && val4 < cHi);
+            inCloud = (val4 > cLo && val4 < cHi);
             if(inCloud)
             {
                double slope = a4x[kx] - a4x[kx - InpHybridSlope];
@@ -800,13 +861,18 @@ int OnCalculate(const int rates_total,
       BufferPolColor[i] = (st.polState == 1) ? 1 : (st.polState == -1 ? 0 : 2);
 
       // Verrou et direction macro
-      bool polFilterOK = st.macroUnlocked && (st.macroTrend == st.polState) && passCloud;
+      bool polFilterOK = true;
+      if(filterActive)
+      {
+         if(!hasEnoughHistory) polFilterOK = false;
+         else polFilterOK = st.macroUnlocked && (st.macroTrend == st.polState) && passCloud;
+      }
 
-      // D2 Flags Tracking (Nouvelle règle : MA80 SEULE sous MA1280 à l'achat, MA320 > MA1280)
+      // D2 Flags Tracking : MA80 repasse sous MA1280 seule (sans condition sur MA320)
       bool strictAlign = (st.polState == 1) ? (val1 > val2 && val2 > val3 && val3 > val4)
                                            : (val1 < val2 && val2 < val3 && val3 < val4);
-      bool deepPullback = (st.polState == 1) ? (val1 < val3 && val2 > val3)
-                                             : (val1 > val3 && val2 < val3);
+      bool deepPullback = (st.polState == 1) ? (val1 < val3)
+                                             : (val1 > val3);
 
       if(strictAlign && !st.d2_profond) st.d2_vu = true;
       if(st.d2_vu && deepPullback)      { st.d2_profond = true; st.d2_realigne = false; }
@@ -880,15 +946,26 @@ int OnCalculate(const int rates_total,
          {
             // Déterminer POL1-A ou POL1-B
             int pol1Type = 0; // 1 = POL1-A, 2 = POL1-B
-            if(st.polState == 1)
+            if(filterActive && hasFiltVal)
             {
-               if(val3 > val4 && val4 > fV)       pol1Type = 1; // POL1-A
-               else if(val4 > val3 && val3 > fV)  pol1Type = 2; // POL1-B
+               if(st.polState == 1)
+               {
+                  if(val3 > val4 && val4 > fV)       pol1Type = 1; // POL1-A
+                  else if(val4 > val3 && val3 > fV)  pol1Type = 2; // POL1-B
+               }
+               else if(st.polState == -1)
+               {
+                  if(val3 < val4 && val4 < fV)       pol1Type = 1; // POL1-A
+                  else if(val4 < val3 && val3 < fV)  pol1Type = 2; // POL1-B
+               }
             }
-            else if(st.polState == -1)
+            else
             {
-               if(val3 < val4 && val4 < fV)       pol1Type = 1; // POL1-A
-               else if(val4 < val3 && val3 < fV)  pol1Type = 2; // POL1-B
+               // Filtre inactif ou 81920 indisponible : comparaison 1280 vs 5120
+               if(st.polState == 1)
+                  pol1Type = (val3 > val4) ? 1 : 2;
+               else if(st.polState == -1)
+                  pol1Type = (val3 < val4) ? 1 : 2;
             }
 
             bool typeEnabled = (pol1Type == 1 && InpEnablePOL1A) || (pol1Type == 2 && InpEnablePOL1B);
@@ -1054,14 +1131,22 @@ int OnCalculate(const int rates_total,
 
       st.aliRibbonState = aliHoldSt;
       BufferAliHold[i]  = (double)aliHoldSt;
-      BufferAliLow[i]   = 0.0;
-      BufferAliHigh[i]  = 1.0;
-      BufferAliColor[i] = (aliHoldSt == 1) ? 0 : (aliHoldSt == -1 ? 1 : 2);
 
-      // Alignment Markers
-      int k_prev = (i > 0) ? (i - 1 - base_idx) : 0;
-      if(k_prev < 0) k_prev = 0;
-      double val1_p = a1[k_prev]; double val2_p = a2[k_prev]; double val3_p = a3[k_prev]; double val4_p = a4[k_prev];
+      // Ruban Alignement (0.5 -> 0.9) : tracé uniquement si InpShowALI = true
+      if(InpShowALI)
+      {
+         BufferAliLow[i]   = 0.5;
+         BufferAliHigh[i]  = 0.9;
+         BufferAliColor[i] = (aliHoldSt == 1) ? 0 : (aliHoldSt == -1 ? 1 : 2);
+      }
+      else
+      {
+         BufferAliLow[i]   = EMPTY_VALUE;
+         BufferAliHigh[i]  = EMPTY_VALUE;
+         BufferAliColor[i] = 2;
+      }
+
+      // Alignment Markers (variables *_p réutilisées)
       bool prevAliBull = (val1_p > val2_p && val2_p > val3_p && val3_p > val4_p);
       bool prevAliBear = (val1_p < val2_p && val2_p < val3_p && val3_p < val4_p);
       bool isNewAliBull = (aliStrictBull && !prevAliBull);
@@ -1113,12 +1198,12 @@ int OnCalculate(const int rates_total,
                   double plannedSL = (val3 + val4) / 2.0;
                   if(cHigh > st.aliFreezeLevel)
                   {
-                     bool passFilt = st.macroUnlocked && (st.macroTrend == 1) && passCloud;
+                     bool passFilt = (!filterActive) ? true : (st.macroUnlocked && (st.macroTrend == 1) && passCloud);
 
                      if(!passFilt)
                      {
                         double markP = cLow - InpPriceMarkOffsetATR * curATR;
-                        DrawSignal("AL_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, "ALI Verrouillé", true, curATR);
+                        DrawSignal("AL_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, isFrench ? "ALI Bloqué" : "ALI Blocked", true, curATR);
                         DeleteHLineSegment("AL_LVL_WAIT");
                         objChanged = true;
                      }
@@ -1172,12 +1257,12 @@ int OnCalculate(const int rates_total,
                   double plannedSL = (val3 + val4) / 2.0;
                   if(cLow < st.aliFreezeLevel)
                   {
-                     bool passFilt = st.macroUnlocked && (st.macroTrend == -1) && passCloud;
+                     bool passFilt = (!filterActive) ? true : (st.macroUnlocked && (st.macroTrend == -1) && passCloud);
 
                      if(!passFilt)
                      {
                         double markP = cHigh + InpPriceMarkOffsetATR * curATR;
-                        DrawSignal("AL_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, "ALI Verrouillé", false, curATR);
+                        DrawSignal("AL_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, isFrench ? "ALI Bloqué" : "ALI Blocked", false, curATR);
                         DeleteHLineSegment("AL_LVL_WAIT");
                         objChanged = true;
                      }
@@ -1292,13 +1377,76 @@ int OnCalculate(const int rates_total,
    }
    else if(curSt.polState != 0)
    {
-      if(!lastMacroUnlocked || lastMacroTrend != curSt.polState)
-         txtL1 = isFrench ? "POL: Verrou macro bloque" : "POL: Macro lock blocks";
-      else if(curSt.setupE1.freezeLevel > 0.0)
-         txtL1 = StringFormat("POL: POL1 cassure %s | SL %s", DoubleToString(curSt.setupE1.freezeLevel, _Digits), DoubleToString(curSt.prevExt, _Digits));
-      else if(curSt.setupD2.freezeLevel > 0.0 && curSt.d2_profond && curSt.d2_realigne)
+      int lastK = rates_total - 1 - base_idx;
+      double curV3 = a3[lastK];
+      double curV4 = a4[lastK];
+      double curFV = (filtCopied && ArraySize(mFilt) > lastK) ? mFilt[lastK] : 0.0;
+
+      // Evaluation statut POL1
+      int p1Type = 0;
+      if(filterActive && curFV > 0.0 && curFV != EMPTY_VALUE)
       {
-         double d2SL = (a3[rates_total - 1 - base_idx] + a4[rates_total - 1 - base_idx]) / 2.0;
+         if(curSt.polState == 1)
+         {
+            if(curV3 > curV4 && curV4 > curFV)      p1Type = 1;
+            else if(curV4 > curV3 && curV3 > curFV) p1Type = 2;
+         }
+         else if(curSt.polState == -1)
+         {
+            if(curV3 < curV4 && curV4 < curFV)      p1Type = 1;
+            else if(curV4 < curV3 && curV3 < curFV) p1Type = 2;
+         }
+      }
+      else
+      {
+         if(curSt.polState == 1)
+            p1Type = (curV3 > curV4) ? 1 : 2;
+         else if(curSt.polState == -1)
+            p1Type = (curV3 < curV4) ? 1 : 2;
+      }
+
+      bool wrongSide81920 = false;
+      if(filterActive && curFV > 0.0 && curFV != EMPTY_VALUE)
+      {
+         if(curSt.polState == 1 && curV3 <= curFV) wrongSide81920 = true;
+         if(curSt.polState == -1 && curV3 >= curFV) wrongSide81920 = true;
+      }
+
+      bool cloudBlocked = false;
+      if(filterActive && midCopied && curFV > 0.0 && curFV != EMPTY_VALUE)
+      {
+         double mid = mMid[lastK];
+         int kx = rates_total - 1 - base_x;
+         if(mid > 0.0 && mid != EMPTY_VALUE && kx - InpHybridSlope >= 0)
+         {
+            double cLo = MathMin(mid, curFV), cHi = MathMax(mid, curFV);
+            if(curV4 > cLo && curV4 < cHi)
+            {
+               double slope = a4x[kx] - a4x[kx - InpHybridSlope];
+               if(curSt.polState == 1 && !(close[rates_total-1] > curV4 && curV3 > curV4 && slope > 0.0)) cloudBlocked = true;
+               if(curSt.polState == -1 && !(close[rates_total-1] < curV4 && curV3 < curV4 && slope < 0.0)) cloudBlocked = true;
+            }
+         }
+      }
+
+      bool p1Enabled = (p1Type == 1 && InpEnablePOL1A) || (p1Type == 2 && InpEnablePOL1B);
+
+      if(filterActive && !hasEnoughHistory)
+         txtL1 = isFrench ? "POL: Historique insuffisant" : "POL: Not enough history";
+      else if(filterActive && (!lastMacroUnlocked || lastMacroTrend != curSt.polState))
+         txtL1 = isFrench ? "POL: Verrou macro bloque" : "POL: Macro lock blocks";
+      else if(wrongSide81920)
+         txtL1 = isFrench ? "POL: POL1 interdit (1280 / 81920)" : "POL: POL1 forbidden (1280 / 81920)";
+      else if(cloudBlocked)
+         txtL1 = isFrench ? "POL: Bloqué par le cloud 20480/81920" : "POL: Blocked by cloud 20480/81920";
+      else if(curSt.setupE1.freezeLevel > 0.0 && curSt.setupE1.nbEntrees < 1 && p1Type > 0 && p1Enabled)
+      {
+         string p1Lbl = (p1Type == 1) ? "POL1-A" : "POL1-B";
+         txtL1 = StringFormat("POL: %s cassure %s | SL %s", p1Lbl, DoubleToString(curSt.setupE1.freezeLevel, _Digits), DoubleToString(curSt.prevExt, _Digits));
+      }
+      else if(curSt.setupD2.freezeLevel > 0.0 && curSt.setupD2.nbEntrees < 1 && InpEnablePOL2 && curSt.d2_profond && curSt.d2_realigne)
+      {
+         double d2SL = (curV3 + curV4) / 2.0;
          txtL1 = StringFormat("POL: POL2 cassure %s | SL %s", DoubleToString(curSt.setupD2.freezeLevel, _Digits), DoubleToString(d2SL, _Digits));
       }
       else
@@ -1311,16 +1459,29 @@ int OnCalculate(const int rates_total,
    }
 
    // 2. Line 2: Macro Trend Lock & Alignment
-   color colL2 = (!lastMacroUnlocked) ? clrDimGray : ((lastMacroTrend == 1) ? clrLimeGreen : clrCrimson);
+   color colL2 = clrDimGray;
    string txtL2 = "";
 
-   if(!lastMacroUnlocked)
+   if(!filterActive)
    {
+      colL2 = clrDimGray;
+      txtL2 = isFrench ? "MACRO: filtre désactivé" : "MACRO: filter off";
+   }
+   else if(!hasEnoughHistory)
+   {
+      colL2 = clrOrangeRed;
+      txtL2 = isFrench ? "MACRO: historique insuffisant (81920 bougies requises)"
+                       : "MACRO: not enough history (81920 bars required)";
+   }
+   else if(!lastMacroUnlocked)
+   {
+      colL2 = clrDimGray;
       txtL2 = isFrench ? StringFormat("MACRO: VERROUILLÉ (%s) | Attente 1280/5120", (lastMacroTrend==1?"Acheteur":"Vendeur"))
                        : StringFormat("MACRO: LOCKED (%s) | Waiting 1280/5120", (lastMacroTrend==1?"Bullish":"Bearish"));
    }
    else
    {
+      colL2 = (lastMacroTrend == 1) ? clrLimeGreen : clrCrimson;
       txtL2 = isFrench ? StringFormat("MACRO: DÉVERROUILLÉ (%s)", (lastMacroTrend==1?"Acheteur":"Vendeur"))
                        : StringFormat("MACRO: UNLOCKED (%s)", (lastMacroTrend==1?"Bullish":"Bearish"));
    }
