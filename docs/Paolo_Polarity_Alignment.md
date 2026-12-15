@@ -86,6 +86,15 @@ The alignment ribbon is shown by default (`InpShowAliRibbon = true`). ALI virtua
 | `InpShowAliRibbon` / `InpShowAliSignals` | true / false | Alignment ribbon / ALI trades |
 | `InpAlerts`, `InpEnablePush` | false | Pop-up and mobile alerts (closed bar): unlock, polarity change, POL1-A / POL1-B / POL2 entries and exits |
 
+### 💼 Investor mode (buys only)
+
+For an investor who only buys (stocks, Bitcoin, long-term gold accounts):
+1. Set `InpDirectionPOL = Buy only` (and `InpDirectionALI = Buy only` if ALI signals are shown).
+2. Only bullish POL1-A, POL1-B and POL2 signals are displayed. When the bottom ribbon is **red** (bearish long trend), there is simply nothing to do: stay out and wait.
+3. Same management: stop shown, exit at the polarity change.
+4. Backtest (gold M1 2010-2026, with lock): buys only +11,499 $, max drawdown 914 $, 2 losing years out of 17, versus +19,383 $ / 1,389 $ / 1 losing year in both directions. Details: [investor mode backtest](backtests/Backtest_Paolo_Polarity_Alignment.md).
+5. Trade-off: the drawdown is lower, but the falling years (e.g. gold 2013) bring almost nothing, because those are the years when the sells make money.
+
 ### 📌 How to use it
 
 1. Gold M1, at least 82,000 bars loaded, `InpFilterMode = AUTO`.
@@ -173,6 +182,15 @@ Le ruban d'alignement est affiché par défaut (`InpShowAliRibbon = true`). Les 
 | `InpShowUnlockMark` | true | Marqueur de déverrouillage |
 | `InpShowAliRibbon` / `InpShowAliSignals` | true / false | Ruban d'alignement / trades ALI |
 | `InpAlerts`, `InpEnablePush` | false | Alertes pop-up et mobiles (bougie clôturée) : déverrouillage, changement de polarité, entrées et sorties POL1-A / POL1-B / POL2 |
+
+### 💼 Mode investisseur (achats seulement)
+
+Pour un investisseur qui ne fait que des achats (actions, Bitcoin, comptes or long terme) :
+1. Régler `InpDirectionPOL = Achat uniquement` (et `InpDirectionALI = Achat uniquement` si les signaux ALI sont affichés).
+2. Seuls les signaux POL1-A, POL1-B et POL2 acheteurs s'affichent. Quand le ruban du bas est **rouge** (tendance longue vendeuse), il n'y a simplement rien à faire : rester dehors et attendre.
+3. Même gestion : stop indiqué, sortie au changement de polarité.
+4. Backtest (or M1 2010-2026, avec verrou) : achats seulement +11 499 $, baisse max 914 $, 2 années perdantes sur 17, contre +19 383 $ / 1 389 $ / 1 année perdante dans les deux sens. Détails : [backtest mode investisseur](backtests/Backtest_Paolo_Polarity_Alignment.md).
+5. Contrepartie : la baisse max est plus faible, mais les années de baisse (par exemple l'or en 2013) ne rapportent presque rien, car ce sont les années où les ventes gagnent.
 
 ### 📌 Utilisation
 
