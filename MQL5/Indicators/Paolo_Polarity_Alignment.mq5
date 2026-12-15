@@ -644,6 +644,7 @@ int OnCalculate(const int rates_total,
             if(ObjectFind(0, pr + "X_" + tStr) >= 0)        { ObjectDelete(0, pr + "X_" + tStr); objChanged = true; }
             if(ObjectFind(0, pr + "X_" + tStr + "_T") >= 0)   { ObjectDelete(0, pr + "X_" + tStr + "_T"); objChanged = true; }
             if(ObjectFind(0, pr + "V_" + tStr) >= 0)        { ObjectDelete(0, pr + "V_" + tStr); objChanged = true; }
+            if(ObjectFind(0, pr + "TXT_" + tStr) >= 0)      { ObjectDelete(0, pr + "TXT_" + tStr); objChanged = true; }
             if(ObjectFind(0, pr + "SL_" + tStr) >= 0)       { ObjectDelete(0, pr + "SL_" + tStr); objChanged = true; }
             if(ObjectFind(0, pr + "SL_TXT_" + tStr) >= 0)   { ObjectDelete(0, pr + "SL_TXT_" + tStr); objChanged = true; }
          }
