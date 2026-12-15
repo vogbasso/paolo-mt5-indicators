@@ -20,7 +20,7 @@ These documents report historical backtests of the trading systems displayed by 
 | Paolo Polarity Double | 2-MA polarity (MA20 vs the 1280 / 5120 cloud) | [Backtest_Paolo_Polarity_Double.md](Backtest_Paolo_Polarity_Double.md) |
 | Paolo Polarity Triple | 3-MA polarity (MA20 vs the 320 / 1280 / 5120 cloud), Entry 1 + Entry 2 | [Backtest_Paolo_Polarity_Triple.md](Backtest_Paolo_Polarity_Triple.md) |
 | Paolo MA Alignment | Alignment system (strict 80 / 320 / 1280 / 5120 alignment, ribbon with hold) | [Backtest_Paolo_MA_Alignment.md](Backtest_Paolo_MA_Alignment.md) |
-| Paolo Polarity + Alignment | POL1 + POL2 (D2) + ALI, alone and combined | [Backtest_Paolo_Polarity_Alignment.md](Backtest_Paolo_Polarity_Alignment.md) |
+| Paolo Polarity + Alignment | POL1-A, POL1-B and POL2 with the macro trend lock, investor mode (gold M1, Bitcoin M1 / M15) | [Backtest_Paolo_Polarity_Alignment.md](Backtest_Paolo_Polarity_Alignment.md) |
 | Paolo Cloud Traversal | One trade per 1280 / 5120 trend, stop below the cloud, TP 1 R / 3 R | [Backtest_Paolo_Cloud_Traversal.md](Backtest_Paolo_Cloud_Traversal.md) |
 | Paolo Custom RSI | RSI 21 full-cycle arrows, M1 to D1 (results in R) | [Backtest_Paolo_Custom_RSI.md](Backtest_Paolo_Custom_RSI.md) |
 | Paolo BBW Compression | Study: compression → expansion, and quality of the other systems' trades after a compression | [Backtest_Paolo_BBW_Compression.md](Backtest_Paolo_BBW_Compression.md) |
@@ -73,7 +73,7 @@ Ces documents présentent les backtests historiques des systèmes de trading aff
 | Paolo Polarity Double | Polarité 2 moyennes (MM20 vs nuage 1280 / 5120) | [Backtest_Paolo_Polarity_Double.md](Backtest_Paolo_Polarity_Double.md) |
 | Paolo Polarity Triple | Polarité 3 moyennes (MM20 vs nuage 320 / 1280 / 5120), entrée 1 + entrée 2 | [Backtest_Paolo_Polarity_Triple.md](Backtest_Paolo_Polarity_Triple.md) |
 | Paolo MA Alignment | Système Alignement (alignement strict 80 / 320 / 1280 / 5120, ruban avec maintien) | [Backtest_Paolo_MA_Alignment.md](Backtest_Paolo_MA_Alignment.md) |
-| Paolo Polarity + Alignment | POL1 + POL2 (D2) + ALI, seuls et combinés | [Backtest_Paolo_Polarity_Alignment.md](Backtest_Paolo_Polarity_Alignment.md) |
+| Paolo Polarity + Alignment | POL1-A, POL1-B et POL2 avec le verrou de tendance longue, mode investisseur (or M1, Bitcoin M1 / M15) | [Backtest_Paolo_Polarity_Alignment.md](Backtest_Paolo_Polarity_Alignment.md) |
 | Paolo Cloud Traversal | Un trade par tendance 1280 / 5120, stop sous le nuage, TP 1 R / 3 R | [Backtest_Paolo_Cloud_Traversal.md](Backtest_Paolo_Cloud_Traversal.md) |
 | Paolo Custom RSI | Flèches de cycle complet RSI 21, du M1 au D1 (résultats en R) | [Backtest_Paolo_Custom_RSI.md](Backtest_Paolo_Custom_RSI.md) |
 | Paolo BBW Compression | Étude : compression → expansion, et qualité des trades des autres systèmes après une compression | [Backtest_Paolo_BBW_Compression.md](Backtest_Paolo_BBW_Compression.md) |
