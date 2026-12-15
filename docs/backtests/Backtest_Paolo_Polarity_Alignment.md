@@ -106,6 +106,22 @@ Neither entry works against the long trend.
 
 On Bitcoin M1, the filter and the lock lower the drawdown but cut the profit by 35 % and 69 %; on that market POL1-B lost money with the lock (−297 $). Bitcoin M1 data only covers three years: the lock is not validated there.
 
+### Investor mode: buys only (`InpDirectionPOL = Buy only`)
+
+| Market | Direction | Trades | Winners | Profit | Max drawdown | Losing years |
+|---|---|---|---|---|---|---|
+| Gold M1 2010 → 2026 (lock) | **Buys only** | 750 | 28 % | **+11,499 $** | **914 $** | **2 / 17** |
+| Gold M1 2010 → 2026 (lock) | Sells only | 612 | 23 % | +7,884 $ | 1,322 $ | 5 / 17 |
+| Gold M1 2010 → 2026 (lock) | Both | 1,362 | 26 % | +19,383 $ | 1,389 $ | 1 / 17 |
+| Bitcoin M1 2024 → 2026 (no filter) | **Buys only** | 507 | 24 % | **+6,511 $** | 1,283 $ | 0 / 3 |
+| Bitcoin M1 2024 → 2026 (no filter) | Sells only | 503 | 23 % | +1,958 $ | 1,335 $ | 1 / 3 |
+| Bitcoin M15 2012 → 2026 | **Buys only** | 105 | 40 % | **+16,821 $** | **259 $** | 3 / 15 |
+| Bitcoin M15 2012 → 2026 | Sells only | 102 | 26 % | +1,044 $ | 590 $ | 8 / 15 |
+
+- On gold, buys alone make 59 % of the profit with the smallest drawdown (0.34 R per trade vs 0.31 for both directions). On Bitcoin, buys make 77 % (M1) to 94 % (M15) of the profit.
+- Sells are what protect the falling years: gold 2013 (gold −28 %) sells +3,163 $, buys +21 $; gold 2014 sells +2,385 $, buys +799 $. With both directions gold has a single losing year.
+- Gold (+244 % from 2010 to 2026) and Bitcoin rose strongly over the period, which helped the buys. In a long falling market the lock would block most buys (bearish long trend).
+
 ### Settings derived from the tests
 
 | Market | Macro filter (`InpFilterMode`) | Signals | Risk per position (10,000 $ account) |
@@ -113,6 +129,7 @@ On Bitcoin M1, the filter and the lock lower the drawdown but cut the profit by 
 | Gold M1 | AUTO (lock active) | POL1-A + POL1-B + POL2 | 25 $ (50 $ max at stake) |
 | Bitcoin M1 | OFF (lock not validated on this market) | POL1 + POL2 | 25 $ |
 | Bitcoin M15 | AUTO (inactive on M15) | POL1 + POL2 | 25 $ |
+| Investor (gold, Bitcoin, stocks) | AUTO on M1, otherwise as above | POL1 + POL2, **Buy only** | 25 $ to 50 $ (one direction: lower drawdown) |
 
 ### Limitations
 
@@ -219,6 +236,22 @@ Aucune des deux entrées ne fonctionne contre la tendance longue.
 
 Sur le Bitcoin M1, le filtre et le verrou réduisent la baisse max mais coupent le gain de 35 % et 69 % ; sur ce marché, POL1-B perdait avec le verrou (−297 $). Les données Bitcoin M1 ne couvrent que trois ans : le verrou n'y est pas validé.
 
+### Mode investisseur : achats seulement (`InpDirectionPOL = Achat uniquement`)
+
+| Marché | Sens | Trades | Gagnants | Gain | Baisse max | Années perdantes |
+|---|---|---|---|---|---|---|
+| Or M1 2010 → 2026 (verrou) | **Achats seulement** | 750 | 28 % | **+11 499 $** | **914 $** | **2 / 17** |
+| Or M1 2010 → 2026 (verrou) | Ventes seulement | 612 | 23 % | +7 884 $ | 1 322 $ | 5 / 17 |
+| Or M1 2010 → 2026 (verrou) | Les deux | 1 362 | 26 % | +19 383 $ | 1 389 $ | 1 / 17 |
+| Bitcoin M1 2024 → 2026 (sans filtre) | **Achats seulement** | 507 | 24 % | **+6 511 $** | 1 283 $ | 0 / 3 |
+| Bitcoin M1 2024 → 2026 (sans filtre) | Ventes seulement | 503 | 23 % | +1 958 $ | 1 335 $ | 1 / 3 |
+| Bitcoin M15 2012 → 2026 | **Achats seulement** | 105 | 40 % | **+16 821 $** | **259 $** | 3 / 15 |
+| Bitcoin M15 2012 → 2026 | Ventes seulement | 102 | 26 % | +1 044 $ | 590 $ | 8 / 15 |
+
+- Sur l'or, les achats seuls font 59 % du gain avec la plus petite baisse max (0,34 R par trade contre 0,31 dans les deux sens). Sur le Bitcoin, les achats font 77 % (M1) à 94 % (M15) du gain.
+- Ce sont les ventes qui protègent les années de baisse : or 2013 (or −28 %) ventes +3 163 $, achats +21 $ ; or 2014 ventes +2 385 $, achats +799 $. Dans les deux sens, l'or n'a qu'une seule année perdante.
+- L'or (+244 % de 2010 à 2026) et le Bitcoin ont fortement monté sur la période, ce qui a aidé les achats. Sur un marché en baisse durable, le verrou bloquerait la plupart des achats (tendance longue vendeuse).
+
 ### Réglages issus des tests
 
 | Marché | Filtre macro (`InpFilterMode`) | Signaux | Risque par position (compte 10 000 $) |
@@ -226,6 +259,7 @@ Sur le Bitcoin M1, le filtre et le verrou réduisent la baisse max mais coupent 
 | Or M1 | AUTO (verrou actif) | POL1-A + POL1-B + POL2 | 25 $ (50 $ max engagés) |
 | Bitcoin M1 | OFF (verrou non validé sur ce marché) | POL1 + POL2 | 25 $ |
 | Bitcoin M15 | AUTO (inactif en M15) | POL1 + POL2 | 25 $ |
+| Investisseur (or, Bitcoin, actions) | AUTO en M1, sinon comme ci-dessus | POL1 + POL2, **Achat uniquement** | 25 $ à 50 $ (un seul sens : baisse max plus faible) |
 
 ### Limites
 
