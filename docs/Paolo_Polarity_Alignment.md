@@ -9,109 +9,177 @@
 
 ## 🇬🇧 English
 
-`Paolo_Polarity_Alignment` combines Paolo's quantitative trading methodologies into a **unified dual-execution display engine**:
-1. **Macro Trend Lock**: Regulates trade permissions based on macro regimes (MA 5120 vs MA 81920) and unlock transitions (MA 1280 crossing MA 5120).
-2. **3-MA Polarity System**: Differentiates `POL1-A`, `POL1-B`, and `POL2` execution engines.
+`Paolo_Polarity_Alignment` displays a complete trend-following system built on moving averages:
 
-> **⚠️ Pure Display Indicator**: This indicator calculates and displays virtual trading setups, levels, and execution tracking on your chart. **It never places any real orders** (no `OrderSend` / automated trading).
+1. **Macro trend lock**: decides whether trading is allowed, and in which direction (MA5120 vs MA81920, unlocked by the first MA1280 / MA5120 crossover).
+2. **3-MA polarity**: the short-term trend (MA20 vs MA320 / MA1280 / MA5120) that triggers and closes the trades.
+3. **Three signal types**: `POL1-A`, `POL1-B` and `POL2`, with entry level, stop and exit drawn on the chart.
+4. **Alignment ribbon** (MA80 / MA320 / MA1280 / MA5120), for observation.
 
-### 🔒 1. Macro Trend Lock
-* **Macro Trend Direction**: Bullish (`MA5120 > MA81920`) or Bearish (`MA5120 < MA81920`).
-* **Lock at Crossover**: Whenever MA 5120 crosses MA 81920, a new macro regime begins and **all signals are locked** (`macroUnlocked = false`).
-* **Unlocking Condition**: Occurs at the first crossover of MA 1280 over MA 5120 in the macro trend direction that takes place **after** the macro crossover (MA 1280 crosses above MA 5120 for buy, below MA 5120 for sell).
-* **Persistence**: Once unlocked, trading remains unlocked until the next MA 5120 / MA 81920 crossover.
-* **History Requirement**: At least **82,000 M1 bars** must be available in MT5 chart history (*Tools > Options > Charts > Max bars in chart*). If history is insufficient, line 2 displays `"MACRO: not enough history (81920 bars required)"` and POL signals are blocked.
-* **Filter Disabled Mode** (`InpFilterMode = FILTER_OFF` or outside M1 when `FILTER_AUTO`): signals in both directions are permitted without lock or cloud constraints. The Macro ribbon is drawn in dark gray with `"MACRO: filter off"` on status line 2.
-* **Subwindow Ribbon Bands**:
-  * **Polarity Ribbon (1.1 -> 1.5)**: Green (Bullish), Red (Bearish), Gray (Neutral).
-  * **Alignment Ribbon (0.5 -> 0.9)**: Drawn by default (`InpShowAliRibbon = true`). Green (Strict Bull), Red (Strict Bear), Orange (Neutral / Exit). Signals and trading levels can be enabled independently (`InpShowAliSignals = false` by default).
-  * **Macro Lock Ribbon (0.0 -> 0.4)**: Gray (Locked / Filter Off), Green (Unlocked Bullish), Red (Unlocked Bearish).
-* **Unlock Marker**: Gold arrow in subwindow at level 0.45 (`InpShowUnlockMark`), paired with a dotted vertical chart line and "Unlock buy" / "Unlock sell" text.
+> **⚠️ Display-only indicator**: it calculates and draws virtual setups, levels and results. **It never places any order** (no `OrderSend`, no automated trading).
 
-### ☁️ 2. Hybrid Cloud Filter (MA 20480 / MA 81920)
-* When MA 5120 is between MA 20480 and MA 81920, trades require that the close, MA 1280, and the slope of MA 5120 over 1280 bars all agree with the trade direction.
+### 🖥️ Reading the subwindow
 
-### 🌟 3. Polarity Engine (MA 320, 1280, 5120)
-* **Cloud & Polarity**: Formed by MA 320, 1280, 5120 (`top` and `bot`).
-  * Bullish (+1): `MA20 > top`. Bearish (-1): `MA20 < bot`.
-  * Preserves polarity state between cloud boundaries.
-* **Stop Loss**: Fixed at the previous polarity extreme (`prevExt`).
-* **Exit**: Position closes at polarity reversal, marking the exit and result in R.
+| Band | Levels | Colors |
+|---|---|---|
+| **Polarity ribbon** | 1.1 → 1.5 | Green = bullish polarity · Red = bearish polarity · Gray = undefined |
+| **Alignment ribbon** | 0.5 → 0.9 | Green = strict bullish alignment · Red = strict bearish alignment · Orange = no strict alignment |
+| **Macro lock ribbon** | 0.0 → 0.4 | Gray = locked (no trade) or filter off · Green = unlocked, buys only · Red = unlocked, sells only |
+| **Unlock marker** | 0.45 | Gold arrow on the bar where the lock opens (plus a dotted vertical line and "Unlock buy / sell" on the chart) |
 
-### 🎯 4. POL1-A vs POL1-B Execution
-First entry of each new polarity cycle in the unlocked macro trend direction:
-* **Trigger**: MA 5 / MA 20 pullback beyond the 3-MA cloud followed by a breakout of the frozen extreme level. Max 1 POL1 per polarity cycle.
-* **POL1-A**: MA 1280 on the correct side of MA 5120 AND MA 5120 on the correct side of MA 81920:
-  * Buy: `MA1280 > MA5120 > MA81920`.
-  * Sell: `MA1280 < MA5120 < MA81920`.
-* **POL1-B**: MA 1280 on the wrong side of MA 5120 but correct side of MA 81920:
-  * Buy: `MA5120 > MA1280 > MA81920`.
-  * Sell: `MA5120 < MA1280 < MA81920`.
-* **Disallowed**: No POL1 if MA 1280 is on the wrong side of MA 81920.
+Two status lines (top right of the subwindow): line 1 = polarity state, waiting breakout level or open trade with its result in R; line 2 = macro lock state.
 
-### 💎 5. Updated POL2 Rules
-Max 1 POL2 per polarity cycle, requiring an open macro lock in the macro trend direction:
-* **Initial Strict Alignment**: `MA80 > MA320 > MA1280 > MA5120` (buy) or `MA80 < MA320 < MA1280 < MA5120` (sell).
-* **Deep Pullback**: `MA80` **alone** crosses back beyond MA 1280:
-  * Buy: `MA80 < MA1280` (no condition on MA320).
-  * Sell: `MA80 > MA1280` (no condition on MA320).
-* **Realignment**: Strict alignment regained (`MA80 > 320 > 1280 > 5120` for buy; inverse for sell).
-* **Trigger**: MA 5 beyond MA 20 records extreme; as soon as MA 5 crosses MA 20, that level is frozen; entry on breakout.
-* **Stop Loss**: Midpoint `(MA1280 + MA5120) / 2` at entry (minimum 0.15% distance).
+### 🔒 1. Macro trend lock
+
+* **Long trend**: bullish when MA5120 > MA81920, bearish when MA5120 < MA81920.
+* **Lock**: at each MA5120 / MA81920 crossover, a new long trend starts and **all signals are locked**.
+* **Unlock**: at the first crossover of MA1280 over MA5120 in the long-trend direction that happens **after** that crossover (above for a buy, below for a sell).
+* **Persistence**: once unlocked, signals stay allowed until the next MA5120 / MA81920 crossover, even if the MA1280 later goes back across the MA5120.
+* **Direction**: only signals in the long-trend direction are displayed.
+* **Mode** (`InpFilterMode`): `AUTO` = active on M1 only · `ON` = always active · `OFF` = no lock, both directions allowed (ribbon gray, line 2 "MACRO: filter off").
+* **History**: the MA81920 needs at least **82,000 bars** (*Tools > Options > Charts > Max bars in chart*). Otherwise line 2 shows "MACRO: not enough history" and no POL signal is displayed.
+
+### ☁️ 2. Hybrid cloud rule (MA20480 / MA81920)
+
+When the MA5120 is between the MA20480 and the MA81920, a signal is only valid if the close, the MA1280 and the slope of the MA5120 over 1,280 bars (`InpHybridSlope`) all agree with the trade direction.
+
+### 🌟 3. 3-MA polarity
+
+* `top = max(MA320, MA1280, MA5120)`, `bot = min(MA320, MA1280, MA5120)`.
+* Bullish polarity: MA20 > top. Bearish polarity: MA20 < bot. Between the two, the previous polarity is kept.
+* **Exit**: every open POL position closes at the polarity change (marked with its result in R).
+
+### 🎯 4. POL1-A and POL1-B (first entry of a polarity)
+
+One POL1 per polarity, in the long-trend direction, lock open:
+* **Trigger**: MA5 and MA20 beyond the 3-MA cloud; while MA5 is beyond MA20 the extreme is recorded; when MA5 crosses back over MA20 that level is frozen (dotted line); entry on its breakout.
+* **Stop**: extreme of the previous polarity (minimum 0.15 % of price).
+* **POL1-A**: MA1280 on the right side of MA5120 (buy: MA1280 > MA5120 > MA81920). Resumption of the long trend after a failed reversal.
+* **POL1-B**: MA1280 on the wrong side of MA5120 but on the right side of MA81920 (buy: MA5120 > MA1280 > MA81920). Return after a deep pullback, once the long trend has been confirmed.
+* **No POL1** when the MA1280 is on the wrong side of the MA81920 (status line: "POL1 forbidden (1280 / 81920)").
+
+### 💎 5. POL2 (confirmation entry)
+
+One POL2 per polarity, lock open, in the long-trend direction:
+* **Strict alignment**: MA80 > MA320 > MA1280 > MA5120 (buy).
+* **Deep pullback**: the MA80 alone goes back below the MA1280 (no condition on the MA320).
+* **Realignment**: the strict alignment comes back.
+* **Trigger**: same MA5 / MA20 pullback and breakout as POL1.
+* **Stop**: midpoint (MA1280 + MA5120) / 2 at entry (minimum 0.15 %).
+
+### 📏 6. Alignment system (ALI, observation)
+
+The alignment ribbon is shown by default (`InpShowAliRibbon = true`). ALI virtual trades (strict alignment, 5 / 20 pullback, midpoint stop, exit when the ribbon turns orange) are off by default (`InpShowAliSignals = false`) and also follow the macro lock.
+
+### ⚙️ Main inputs
+
+| Input | Default | Role |
+|---|---|---|
+| `InpFast`, `InpSignal` | 5, 20 | Entry MA and polarity / signal MA |
+| `InpMA1` … `InpMA4` | 80, 320, 1280, 5120 | Alignment and polarity MAs |
+| `InpFilterMA`, `InpCloudMA` | 81920, 20480 | Long trend and hybrid cloud |
+| `InpFilterMode` | AUTO | Macro lock: AUTO (M1 only), ON, OFF |
+| `InpEnablePOL1A`, `InpEnablePOL1B`, `InpEnablePOL2` | true | Signal types displayed |
+| `InpDirectionPOL` | Both | Buy only / sell only option |
+| `InpMinSLPercent` | 0.15 | Minimum stop distance (% of price) |
+| `InpShowUnlockMark` | true | Unlock marker |
+| `InpShowAliRibbon` / `InpShowAliSignals` | true / false | Alignment ribbon / ALI trades |
+| `InpAlerts`, `InpEnablePush` | false | Pop-up and mobile alerts (closed bar): unlock, polarity change, POL1-A / POL1-B / POL2 entries and exits |
+
+### 📌 How to use it
+
+1. Gold M1, at least 82,000 bars loaded, `InpFilterMode = AUTO`.
+2. Bottom ribbon **gray**: no trade. **Green**: buys only. **Red**: sells only.
+3. Take the POL1-A, POL1-B and POL2 signals displayed; place the stop shown; let the trade run until the stop or the polarity change (no take profit, no manual cut).
+4. Risk per position: see the [backtest](backtests/Backtest_Paolo_Polarity_Alignment.md) (POL1 and POL2 can be open at the same time).
 
 ---
 
 ## 🇫🇷 Français
 
-`Paolo_Polarity_Alignment` réunit les méthodologies de trading quantitatif de Paolo au sein d'un **moteur d'affichage combiné** :
-1. **Verrou de Tendance Longue** : Régule l'autorisation des signaux selon le régime macro (MM5120 vs MM81920) et le déverrouillage (MM1280 croisant la MM5120).
-2. **Système de Polarité 3 Moyennes** : Moteur d'exécution séparant `POL1-A`, `POL1-B` et `POL2`.
+`Paolo_Polarity_Alignment` affiche un système complet de suivi de tendance basé sur les moyennes mobiles :
 
-> **⚠️ Indicateur d'Affichage Pur** : Cet indicateur calcule et affiche les configurations, niveaux et résultats de trades virtuels sur votre graphique. **Il ne passe aucun ordre sur le marché** (aucun `OrderSend` / pas de trading automatique).
+1. **Verrou de tendance longue** : décide si l'on peut trader, et dans quel sens (MM5120 contre MM81920, déverrouillé par le premier croisement MM1280 / MM5120).
+2. **Polarité 3 moyennes** : la tendance courte (MM20 contre MM320 / MM1280 / MM5120) qui déclenche et clôture les trades.
+3. **Trois types de signaux** : `POL1-A`, `POL1-B` et `POL2`, avec niveau d'entrée, stop et sortie tracés sur le graphique.
+4. **Ruban d'alignement** (MM80 / MM320 / MM1280 / MM5120), en observation.
 
-### 🔒 1. Verrou de Tendance Longue
-* **Sens de la Tendance Longue** : Acheteuse (`MM5120 > MM81920`) ou Vendeuse (`MM5120 < MM81920`).
-* **Verrouillage au Croisement** : À chaque croisement MM5120 / MM81920, la tendance longue commence et **tous les signaux sont verrouillés** (`macroUnlocked = false`).
-* **Condition de Déverrouillage** : Au premier croisement de la MM1280 sur la MM5120 dans le sens de la tendance longue survenu **après** le croisement MM5120/MM81920 (MM1280 croise au-dessus de MM5120 pour l'achat, sous MM5120 pour la vente).
-* **Persistance** : Une fois déverrouillé, tout reste permis jusqu'au prochain croisement MM5120 / MM81920 (nouveau verrou).
-* **Exigence d'historique** : Au moins **82 000 bougies M1** doivent être chargées (*Outils > Options > Graphiques > Barres max*). Si l'historique est insuffisant, la ligne 2 affiche `"MACRO: historique insuffisant (81920 bougies requises)"` et les signaux POL sont bloqués.
-* **Filtre désactivé** (`InpFilterMode = FILTER_OFF` ou hors M1 en `FILTER_AUTO`) : les signaux sont permis dans les deux sens sans contrainte de verrou ni de cloud. Le ruban macro s'affiche en gris foncé avec la mention `"MACRO: filtre désactivé"` en ligne 2.
-* **Trois Bandes de Ruban en sous-fenêtre** :
-  * **Ruban Polarité (1.1 à 1.5)** : Vert (Acheteur), Rouge (Vendeur), Gris (Neutre).
-  * **Ruban Alignement (0.5 à 0.9)** : Affiché par défaut (`InpShowAliRibbon = true`). Vert (Strict Achat), Rouge (Strict Vente), Orange (Neutre / Sortie). Les signaux et niveaux de trade sont activables séparément (`InpShowAliSignals = false` par défaut).
-  * **Ruban Verrou Macro (0.0 à 0.4)** : Gris (Verrouillé / Filtre off), Vert (Déverrouillé Achat), Rouge (Déverrouillé Vente).
-* **Marqueur de déverrouillage** : Flèche dorée dans la sous-fenêtre à 0.45 (`InpShowUnlockMark`), accompagnée d'une ligne verticale pointillée sur le graphique avec le libellé « Déverrouillage achat » ou « Déverrouillage vente ».
+> **⚠️ Indicateur d'affichage uniquement** : il calcule et trace des configurations, niveaux et résultats virtuels. **Il ne passe aucun ordre** (aucun `OrderSend`, pas de trading automatique).
 
-### ☁️ 2. Règle du Cloud Hybride (MM 20480 / MM 81920)
-* Si la MM5120 se trouve entre la MM20480 et la MM81920, un signal n'est valide que si le cours (clôture), la MM1280 et la pente de la MM5120 sur 1280 bougies sont tous alignés dans le sens du trade.
+### 🖥️ Lire la sous-fenêtre
 
-### 🌟 3. Polarité 3 Moyennes (MM 320, 1280, 5120)
-* **Nuage de Fond** : `top = max(MM320, 1280, 5120)` et `bot = min(MM320, 1280, 5120)`.
-  * Acheteuse (+1) : `MM20 > top`. Vendeuse (-1) : `MM20 < bot`.
-  * Maintien de l'état précédent entre les bornes.
-* **Stop Loss** : Extrême de la polarité précédente (`prevExt`).
-* **Sortie** : À l'inversion de polarité, marquant la sortie avec le résultat en R.
+| Bande | Niveaux | Couleurs |
+|---|---|---|
+| **Ruban polarité** | 1,1 → 1,5 | Vert = polarité acheteuse · Rouge = polarité vendeuse · Gris = indéfinie |
+| **Ruban alignement** | 0,5 → 0,9 | Vert = alignement strict acheteur · Rouge = alignement strict vendeur · Orange = pas d'alignement strict |
+| **Ruban verrou macro** | 0,0 → 0,4 | Gris = verrouillé (pas de trade) ou filtre désactivé · Vert = déverrouillé, achats seulement · Rouge = déverrouillé, ventes seulement |
+| **Marqueur de déverrouillage** | 0,45 | Flèche dorée sur la bougie où le verrou s'ouvre (plus une ligne verticale pointillée et « Déverrouillage achat / vente » sur le graphique) |
 
-### 🎯 4. Distinction POL1-A et POL1-B
-Première entrée de chaque nouvelle polarité dans le sens de la tendance longue déverrouillée :
-* **Déclencheur** : Pullback MM5 / MM20 au-delà du nuage des 3 MM puis cassure du plus haut/bas figé. Maximum 1 POL1 par cycle de polarité.
-* **POL1-A** : MM1280 du bon côté de MM5120 ET MM5120 du bon côté de MM81920 :
-  * Achat : `MM1280 > MM5120 > MM81920`.
-  * Vente : `MM1280 < MM5120 < MM81920`.
-* **POL1-B** : MM1280 du mauvais côté de MM5120 mais du bon côté de MM81920 :
-  * Achat : `MM5120 > MM1280 > MM81920`.
-  * Vente : `MM5120 < MM1280 < MM81920`.
-* **Interdiction** : Aucun POL1 si la MM1280 est du mauvais côté de la MM81920.
+Deux lignes d'état (en haut à droite de la sous-fenêtre) : ligne 1 = état de la polarité, niveau de cassure attendu ou trade ouvert avec son résultat en R ; ligne 2 = état du verrou macro.
 
-### 💎 5. Nouvelles Règles Validées de POL2
-Un seul POL2 par cycle de polarité, verrou ouvert et dans le sens de la tendance longue :
-* **Alignement Strict Initial** : `MM80 > MM320 > MM1280 > MM5120` (achat) ou inverse (vente).
-* **Pullback Profond** : La **MM80 SEULE** repasse sous la MM1280 :
-  * Achat : `MM80 < MM1280` (sans condition sur la MM320).
-  * Vente : `MM80 > MM1280` (sans condition sur la MM320).
-* **Réalignement** : Réalignement strict (`MM80 > 320 > 1280 > 5120` à l'achat, inverse à la vente).
-* **Déclencheur** : MM5 au-dessus de MM20 note le plus haut ; dès que MM5 passe sous MM20, ce niveau est figé ; signal à la cassure.
-* **Stop Loss** : Milieu `(MM1280 + MM5120) / 2` lors du signal (distance minimum 0.15 %).
+### 🔒 1. Verrou de tendance longue
+
+* **Tendance longue** : acheteuse quand MM5120 > MM81920, vendeuse quand MM5120 < MM81920.
+* **Verrouillage** : à chaque croisement MM5120 / MM81920, une nouvelle tendance longue commence et **tous les signaux sont verrouillés**.
+* **Déverrouillage** : au premier croisement de la MM1280 sur la MM5120 dans le sens de la tendance longue survenu **après** ce croisement (au-dessus pour l'achat, en dessous pour la vente).
+* **Persistance** : une fois déverrouillés, les signaux restent permis jusqu'au croisement MM5120 / MM81920 suivant, même si la MM1280 repasse ensuite de l'autre côté de la MM5120.
+* **Sens** : seuls les signaux dans le sens de la tendance longue sont affichés.
+* **Mode** (`InpFilterMode`) : `AUTO` = actif en M1 seulement · `ON` = toujours actif · `OFF` = pas de verrou, les deux sens permis (ruban gris, ligne 2 « MACRO: filtre désactivé »).
+* **Historique** : la MM81920 demande au moins **82 000 bougies** (*Outils > Options > Graphiques > Barres max*). Sinon, la ligne 2 affiche « MACRO: historique insuffisant » et aucun signal POL n'est affiché.
+
+### ☁️ 2. Règle du cloud hybride (MM20480 / MM81920)
+
+Quand la MM5120 est entre la MM20480 et la MM81920, un signal n'est valide que si la clôture, la MM1280 et la pente de la MM5120 sur 1 280 bougies (`InpHybridSlope`) vont toutes dans le sens du trade.
+
+### 🌟 3. Polarité 3 moyennes
+
+* `haut = max(MM320, MM1280, MM5120)`, `bas = min(MM320, MM1280, MM5120)`.
+* Polarité acheteuse : MM20 > haut. Polarité vendeuse : MM20 < bas. Entre les deux, la polarité précédente est conservée.
+* **Sortie** : toute position POL ouverte se clôture au changement de polarité (marquée avec son résultat en R).
+
+### 🎯 4. POL1-A et POL1-B (première entrée d'une polarité)
+
+Un POL1 par polarité, dans le sens de la tendance longue, verrou ouvert :
+* **Déclencheur** : MM5 et MM20 au-delà du nuage des 3 moyennes ; tant que la MM5 est au-delà de la MM20, l'extrême est noté ; quand la MM5 repasse la MM20, ce niveau est figé (ligne pointillée) ; entrée à sa cassure.
+* **Stop** : extrême de la polarité précédente (minimum 0,15 % du prix).
+* **POL1-A** : MM1280 du bon côté de la MM5120 (achat : MM1280 > MM5120 > MM81920). Reprise de la tendance longue après un faux retournement.
+* **POL1-B** : MM1280 du mauvais côté de la MM5120 mais du bon côté de la MM81920 (achat : MM5120 > MM1280 > MM81920). Retour après un pullback profond, une fois la tendance longue confirmée.
+* **Pas de POL1** quand la MM1280 est du mauvais côté de la MM81920 (ligne d'état : « POL1 interdit (1280 / 81920) »).
+
+### 💎 5. POL2 (entrée de confirmation)
+
+Un POL2 par polarité, verrou ouvert, dans le sens de la tendance longue :
+* **Alignement strict** : MM80 > MM320 > MM1280 > MM5120 (achat).
+* **Pullback profond** : la MM80 seule repasse sous la MM1280 (sans condition sur la MM320).
+* **Réalignement** : l'alignement strict revient.
+* **Déclencheur** : même pullback MM5 / MM20 et cassure que POL1.
+* **Stop** : milieu (MM1280 + MM5120) / 2 à l'entrée (minimum 0,15 %).
+
+### 📏 6. Système d'alignement (ALI, observation)
+
+Le ruban d'alignement est affiché par défaut (`InpShowAliRibbon = true`). Les trades virtuels ALI (alignement strict, pullback 5 / 20, stop au milieu, sortie quand le ruban passe à l'orange) sont désactivés par défaut (`InpShowAliSignals = false`) et suivent aussi le verrou macro.
+
+### ⚙️ Paramètres principaux
+
+| Paramètre | Défaut | Rôle |
+|---|---|---|
+| `InpFast`, `InpSignal` | 5, 20 | MM d'entrée et MM de polarité / signal |
+| `InpMA1` … `InpMA4` | 80, 320, 1280, 5120 | MM d'alignement et de polarité |
+| `InpFilterMA`, `InpCloudMA` | 81920, 20480 | Tendance longue et cloud hybride |
+| `InpFilterMode` | AUTO | Verrou macro : AUTO (M1 seulement), ON, OFF |
+| `InpEnablePOL1A`, `InpEnablePOL1B`, `InpEnablePOL2` | true | Types de signaux affichés |
+| `InpDirectionPOL` | Les 2 sens | Option achat seulement / vente seulement |
+| `InpMinSLPercent` | 0,15 | Distance minimale du stop (% du prix) |
+| `InpShowUnlockMark` | true | Marqueur de déverrouillage |
+| `InpShowAliRibbon` / `InpShowAliSignals` | true / false | Ruban d'alignement / trades ALI |
+| `InpAlerts`, `InpEnablePush` | false | Alertes pop-up et mobiles (bougie clôturée) : déverrouillage, changement de polarité, entrées et sorties POL1-A / POL1-B / POL2 |
+
+### 📌 Utilisation
+
+1. Or M1, au moins 82 000 bougies chargées, `InpFilterMode = AUTO`.
+2. Ruban du bas **gris** : pas de trade. **Vert** : achats seulement. **Rouge** : ventes seulement.
+3. Prendre les signaux POL1-A, POL1-B et POL2 affichés ; placer le stop indiqué ; laisser courir jusqu'au stop ou au changement de polarité (pas de take profit, pas de coupure manuelle).
+4. Risque par position : voir le [backtest](backtests/Backtest_Paolo_Polarity_Alignment.md) (POL1 et POL2 peuvent être ouverts en même temps).
 
 ---
 
@@ -122,7 +190,6 @@ Un seul POL2 par cycle de polarité, verrou ouvert et dans le sens de la tendanc
 * **GitHub Profile**: [@vogbasso](https://github.com/vogbasso)
 * **Official Repository**: [paolo-mt5-indicators](https://github.com/vogbasso/paolo-mt5-indicators)
 * **Legal Copyright**: © 2026 Vogel Sessien Paolo BASSO — MIT License
-
 
 ---
 📈 Backtest : [résultats historiques / historical results](backtests/Backtest_Paolo_Polarity_Alignment.md)
