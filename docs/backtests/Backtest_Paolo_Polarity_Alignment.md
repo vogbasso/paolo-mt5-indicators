@@ -11,170 +11,224 @@
 
 ## 🇬🇧 English
 
-The combined indicator displays three independent virtual trades: **POL1**, **POL2** and **ALI**. POL1 + POL2 is the most robust pair on gold M1; the three systems together are best on Bitcoin M15.
+This report covers the trading system displayed by the indicator: **POL1-A**, **POL1-B** and **POL2**, filtered by the **macro trend lock** (MA5120 / MA81920 + first MA1280 / MA5120 crossover). The ALI (alignment) system is shown for observation only; its results are in the [MA Alignment backtest](Backtest_Paolo_MA_Alignment.md).
 
 ### Rules tested (identical to the indicator)
 
-- **POL1**: 3-MA polarity (MA20 vs MA320 / MA1280 / MA5120), MA5 / MA20 pullback then breakout; stop at the extreme of the previous polarity; exit on polarity change.
-- **POL2 (D2)**: during the polarity, after a strict alignment MA80 > MA320 > MA1280 > MA5120, then a **deep pullback** (MA80 and MA320 below MA1280), then the **return** of the strict alignment: 5 / 20 pullback then breakout; **stop at the MA1280 / MA5120 midpoint**; exit on polarity change.
-- **ALI**: Alignment system (see [MA Alignment backtest](Backtest_Paolo_MA_Alignment.md)).
-- **MA81920 filter** on M1 for the polarity (and for ALI when stated); no filter on M15.
-- Independent positions, one at a time per system.
+- **Polarity**: bullish when MA20 is above MA320, MA1280 and MA5120; bearish when below all three. Exit of every position on polarity change.
+- **Macro trend lock** (M1): long trend = MA5120 vs MA81920. At each MA5120 / MA81920 crossover all signals are locked; they unlock at the first MA1280 / MA5120 crossover in the long-trend direction that happens after it, and stay unlocked until the next MA5120 / MA81920 crossover. Only signals in the long-trend direction are taken.
+- **Hybrid cloud rule**: when the MA5120 is between MA20480 and MA81920, the close, the MA1280 and the slope of the MA5120 over 1,280 bars must all agree with the trade.
+- **POL1** (one per polarity): MA5 / MA20 pullback beyond the 3-MA cloud, entry on the breakout of the frozen extreme; stop at the extreme of the previous polarity. **POL1-A**: MA1280 on the right side of MA5120. **POL1-B**: MA1280 on the wrong side of MA5120 but on the right side of MA81920. No POL1 if the MA1280 is on the wrong side of the MA81920.
+- **POL2** (one per polarity): strict alignment MA80 > MA320 > MA1280 > MA5120, then deep pullback (MA80 alone back below MA1280), then strict realignment, then MA5 / MA20 pullback and breakout; stop at the MA1280 / MA5120 midpoint (minimum 0.15 %).
+- 50 $ risk per position, costs included (gold: 0.35 $ per ounce). POL1 and POL2 can be open at the same time.
 
-### Stop of the second polarity position
+### Gold M1, 2010 → 2026 (50 $ per position)
 
-| POL2 stop | Gold M1 2009-2026 (POL1 + POL2) | Bitcoin M15 | Bitcoin M1 |
-|---|---|---|---|
-| Extreme of the previous polarity | +10,958 $ (drawdown 1,411 $) · 7 losing years | +11,617 $ (381 $) | +4,397 $ (768 $) |
-| MA5120 | +14,238 $ (1,497 $) · 5 | +16,729 $ (443 $) | +6,018 $ (906 $) |
-| Low of the deep pullback | +14,725 $ (1,810 $) · 6 | +18,698 $ (423 $) | +7,479 $ (858 $) |
-| **MA1280 / MA5120 midpoint (kept)** | **+17,682 $ (1,786 $) · 4** | **+20,401 $ (479 $)** | **+7,790 $ (890 $)** |
-
-### POL1 + POL2 (midpoint stop), 50 $ per position
-
-| Market | Period | Trades | Winners | Total profit | Max drawdown | Losing years | Max losing streak | Best trade |
+| Configuration | System | Trades | Winners | Profit | Max drawdown | Losing years | Max losing streak | R / trade |
 |---|---|---|---|---|---|---|---|---|
-| Gold M1 | 2009 → 2026 | 2,241 | 25 % | +17,682 $ | 1,786 $ | 4 / 18 | 23 | 39.4 R |
-| Bitcoin M15 | 2012 → 2026 | 209 | 32 % | +20,401 $ | 479 $ | 1 / 15 | 11 | 96.3 R |
-| Bitcoin M1 | 2024 → 2026 | 541 | 26 % | +7,790 $ | 890 $ | 0 / 3 | 22 | 35.3 R |
-| Gold M15 (100 $) | 2022 → 2026 | 45 | 27 % | +3,196 $ | 727 $ | 2 / 5 | 11 | 23.3 R |
+| No filter | POL1 + POL2 | 3,658 | 24 % | +13,356 $ | 2,892 $ | 6 / 17 | 38 | 0.08 |
+| Hybrid filter only | POL1 + POL2 | 1,684 | 25 % | +19,692 $ | 1,613 $ | 2 / 17 | 36 | 0.25 |
+| **Hybrid filter + macro lock (indicator)** | **POL1 + POL2** | **1,362** | **26 %** | **+19,383 $** | **1,389 $** | **1 / 17** | 38 | **0.31** |
+| Hybrid filter + macro lock | POL1 | 1,038 | 24 % | +11,075 $ | 930 $ | 6 / 17 | 30 | 0.23 |
+| Hybrid filter + macro lock | POL2 | 324 | 33 % | +8,308 $ | 1,085 $ | 2 / 17 | 12 | 0.56 |
 
-POL1 and POL2 can be open at the same time: at 50 $ each, the risk at stake can reach 100 $. At **25 $ per position** (50 $ maximum at stake): gold M1 +8,841 $ (drawdown 893 $), Bitcoin M15 +10,201 $ (240 $), Bitcoin M1 +3,895 $ (445 $).
+- The lock keeps the same profit as the hybrid filter alone, with a smaller drawdown, a better worst year and a single losing year (2018).
+- At **25 $ per position** (50 $ maximum at stake): +9,691 $, drawdown 695 $, 1 losing year out of 17.
+- Time in position: one position 62 % of the time, two positions (POL1 + POL2) 38 %.
 
-### The three systems together (16.7 $ per position, 50 $ maximum at stake)
+**Year by year (POL1 + POL2, 50 $ per position)**
 
-| Market | Trades | Winners | Total profit | Max drawdown | Losing years | Max losing streak |
-|---|---|---|---|---|---|---|
-| Gold M1 (ALI with 81920 filter) | 4,083 | 29 % | +10,331 $ | **994 $** | 4 / 18 | 29 |
-| Bitcoin M15 | 430 | 33 % | **+17,063 $** | **244 $** | **0 / 15** | 13 |
-| Bitcoin M1 (ALI with 81920 filter) | 1,003 | 29 % | +4,383 $ | 413 $ | 0 / 3 | 23 |
-
-### Simultaneous positions
-
-| Market | 1 position | 2 positions | 3 positions (share of time in position) |
-|---|---|---|---|
-| Gold M1 | 49 % | 34 % | 17 % |
-| Bitcoin M15 | 36 % | 40 % | 24 % |
-
-The three systems are **never** in opposite directions: their risks add up. POL2 and ALI often trigger together at the strict realignment after a deep pullback; filtering ALI in that case was tested and reduced profit more than drawdown. Risk is therefore managed through **position size**, not through a filter.
-
-### MA81920 filter source (M1)
-
-The filter can compare the **close** (`FILTSRC_PRICE`), the **MA5120** (`FILTSRC_MA4`) or use the **hybrid cloud** mode (`FILTSRC_HYBRID`) to the MA81920. Hybrid: outside the MA20480 / MA81920 cloud, MA5120 vs MA81920; when the MA5120 is inside the cloud, only the direction where the close and the MA1280 are on the same side of the MA5120 **and** the MA5120 slopes that way (vs 1280 bars ago).
-
-| Market | System | No filter | Close vs MA81920 | MA5120 vs MA81920 | Hybrid |
+| Year | Hybrid only | Hybrid + lock | Year | Hybrid only | Hybrid + lock |
 |---|---|---|---|---|---|
-| Gold M1 2009-2026 | POL1 + POL2 | +17,682 $ · DD 1,786 $ · 4 / 18 | +16,622 $ · 1,626 $ · 4 / 18 | +16,546 $ · 1,487 $ · **3 / 18** | **+18,861 $ · 1,340 $** · 4 / 18 |
-| Gold M1 2009-2026 | ALI | +14,018 $ · 3,492 $ · 4 / 18 | +13,310 $ · **1,753 $** · 4 / 18 | +12,987 $ · 1,956 $ · 3 / 18 | **+16,436 $** · 2,830 $ · **2 / 18** |
-| Bitcoin M1 2024-2026 | POL1 + POL2 | +7,790 $ · 890 $ | **+8,310 $** · 829 $ | +7,187 $ · 829 $ | +4,228 $ · 867 $ |
-| Bitcoin M1 2024-2026 | ALI | +6,813 $ · 1,233 $ | **+5,360 $ · 600 $** | +5,140 $ · 630 $ | +4,452 $ · 921 $ |
+| 2010 | +28 $ | +283 $ | 2019 | −57 $ | +29 $ |
+| 2011 | +2,068 $ | +2,020 $ | 2020 | +1,399 $ | +1,622 $ |
+| 2012 | +834 $ | +869 $ | 2021 | +918 $ | +871 $ |
+| 2013 | +3,040 $ | +3,184 $ | 2022 | +812 $ | +316 $ |
+| 2014 | +2,855 $ | +3,184 $ | 2023 | +987 $ | +1,087 $ |
+| 2015 | +190 $ | +395 $ | 2024 | +1,025 $ | +1,264 $ |
+| 2016 | +1,955 $ | +1,170 $ | 2025 | +2,480 $ | +1,908 $ |
+| 2017 | +575 $ | +275 $ | 2026 | +1,344 $ | +1,407 $ |
+| 2018 | −760 $ | −501 $ | | | |
 
-(DD = max drawdown; x / 18 = losing years.) Gold hybrid POL1 + POL2 by half: 2009-2017 +11,327 $ (MA5120 source: +9,903 $), 2018-2026 +7,534 $ (+6,642 $); better in 13 years out of 18. On M15 the filter stays off: on Bitcoin M15 every filter version roughly halved the profit.
+### POL1-A vs POL1-B (gold M1, with lock)
 
-### Where the MA5120 stands (Gold M1, POL1 + POL2, MA5120 filter)
+| POL1 type | Trades | Profit | R / trade |
+|---|---|---|---|
+| POL1-A (MA1280 > MA5120 > MA81920 for a buy) | 601 | +8,168 $ | 0.29 |
+| POL1-B (MA5120 > MA1280 > MA81920 for a buy) | 437 | +2,907 $ | 0.15 |
 
-| Situation of the MA5120 at entry | Trades | Profit | $ / trade | Losing years |
-|---|---|---|---|---|
-| A: on the right side of MA20480 **and** MA81920 | 1,293 | +14,961 $ | 11.6 $ | 4 / 18 |
-| B: inside the cloud (right side of MA81920 only) | 572 | +1,585 $ | 2.8 $ | 9 / 18 |
-| A only | 1,293 | +14,961 $ · DD 1,390 $ | | 4 / 18 |
-| A + B at half risk | 1,865 | +15,753 $ · DD 1,437 $ | | 4 / 18 |
-| A + B full risk | 1,865 | **+16,546 $** · DD 1,487 $ | | **3 / 18** |
+POL1-A is the resumption of the long trend after a failed reversal; POL1-B is the return after a deep pullback once the long trend has been confirmed. Both are profitable; POL1-A earns about twice as much per trade. Only 6 POL1 trades in 16 years occurred with the MA1280 beyond the MA81920 (no statistical weight), hence the rule "no POL1 if the MA1280 is on the wrong side of the MA81920".
 
-- Case A makes about 90 % of the profit, but dropping or halving case B does not improve the system: B trades win in years when A loses.
-- Inside the cloud, the exit side of the MA5120 is predicted about 7 times out of 10 when the close, the MA1280 and the MA5120 slope agree (Gold M1 72 %, Bitcoin M1 72 %, Bitcoin M15 75 %); the MA20480 vs MA81920 order predicts nothing (44-56 %). Gold POL1 + POL2 trades inside the cloud: +3,901 $ when the three agree, −1,910 $ otherwise — the basis of the hybrid mode.
-- The MA5120 being trapped in the cloud does **not** announce an explosive move: the following 5,120-bar range is slightly smaller than average. The best trades come once a new alignment is established (5,120 to 20,480 bars after the MA5120 leaves the cloud), not right at the exit.
+### Why the macro lock (gold M1, POL1 + POL2 with hybrid filter)
+
+**Results by age of the long trend at entry**
+
+| Age of the long trend | Trades | Result | R / trade |
+|---|---|---|---|
+| 0 – 5 days | 262 | +24 R | 0.09 |
+| 5 – 15 days | 295 | +89 R | 0.30 |
+| 15 – 30 days | 277 | +43 R | 0.16 |
+| 30 – 60 days | 362 | +146 R | 0.40 |
+| > 60 days | 451 | +127 R | 0.28 |
+
+| Long trend | Trades | Result | R / trade |
+|---|---|---|---|
+| Fails within 15 days | 157 | −52 R | −0.33 |
+| Lasts 15 days or more | 1,541 | +473 R | +0.31 |
+
+The losses come from false long-trend changes (MA5120 crossing MA81920 and crossing back within days). The trades removed by the lock (387 trades taken before the first MA1280 / MA5120 crossover of the long trend) made **0 R** in total, with 12 losing years out of 17; POL1 anticipations at the very start of a long trend lost money (−12 R).
+
+**Counter-trend trades (no filter)**
+
+| | With the long trend (MA5120 vs MA81920) | Against the long trend |
+|---|---|---|
+| POL1 | +191 R · 0.13 R / trade · 5 / 17 losing years | −37 R · −0.02 R / trade · 11 / 17 |
+| POL2 | +175 R · 0.45 R / trade · 5 / 17 | −37 R · −0.10 R / trade · 9 / 17 |
+
+Neither entry works against the long trend.
+
+### Rule checks (gold M1, with lock)
+
+| Check | Result | Decision |
+|---|---|---|
+| POL2 deep pullback: MA80 alone below MA1280 vs MA80 below MA1280 **and** MA320 still above | 324 trades +182 R (0.56) vs 320 trades +199 R (0.62); the gap comes from a single +20 R trade (other differing trades: +0.9 R vs −2.3 R) | MA80 alone (simpler, equivalent) |
+| Second POL1 per polarity | 10 trades in 16 years, −3 R | One POL1 per polarity |
+| Lock applied in the engine vs filter applied afterwards | Same profit; real drawdown 28 R (vs 24 R with the after-the-fact filter) | Engine figures retained |
+
+### Bitcoin
+
+| Market | Configuration | Trades | Winners | Profit | Max drawdown | Losing years |
+|---|---|---|---|---|---|---|
+| Bitcoin M1 2024 → 2026 | No filter | 1,010 | 23 % | +8,469 $ | 1,295 $ | 0 / 3 |
+| Bitcoin M1 2024 → 2026 | Hybrid filter only | 416 | 25 % | +5,420 $ | 871 $ | 0 / 3 |
+| Bitcoin M1 2024 → 2026 | Hybrid filter + macro lock | 346 | 27 % | +2,659 $ | 835 $ | 0 / 3 |
+| Bitcoin M15 2012 → 2026 | No filter (filter inactive on M15) | 207 | 33 % | +17,865 $ | 420 $ | 1 / 15 |
+
+On Bitcoin M1, the filter and the lock lower the drawdown but cut the profit by 35 % and 69 %; on that market POL1-B lost money with the lock (−297 $). Bitcoin M1 data only covers three years: the lock is not validated there.
 
 ### Settings derived from the tests
 
-| Market | Systems displayed | MA81920 filter | Risk per position (10,000 $ account, 50 $ max at stake) |
+| Market | Macro filter (`InpFilterMode`) | Signals | Risk per position (10,000 $ account) |
 |---|---|---|---|
-| Gold M1 | POL1 + POL2 + ALI | AUTO · polarity source Hybrid · ALI source MA5120 (Hybrid = more profit, larger drawdown) | ≈ 16.7 $ |
-| Gold M1 (cautious variant) | POL1 + POL2 | AUTO · source Hybrid | 25 $ |
-| Bitcoin M1 | POL1 + POL2 + ALI | AUTO · sources MA5120 (or close) | ≈ 16.7 $ |
-| Bitcoin M15 | POL1 + POL2 + ALI | AUTO (inactive on M15) | ≈ 16.7 $ |
+| Gold M1 | AUTO (lock active) | POL1-A + POL1-B + POL2 | 25 $ (50 $ max at stake) |
+| Bitcoin M1 | OFF (lock not validated on this market) | POL1 + POL2 | 25 $ |
+| Bitcoin M15 | AUTO (inactive on M15) | POL1 + POL2 | 25 $ |
+
+### Limitations
+
+- Bar-by-bar simulation on M1 closes; spreads, slippage and swaps beyond the fixed cost are not modelled.
+- MA periods were chosen on these same markets: results are in-sample.
+- Past performance does not guarantee future results.
 
 ---
 
 ## 🇫🇷 Français
 
+Ce rapport porte sur le système affiché par l'indicateur : **POL1-A**, **POL1-B** et **POL2**, filtrés par le **verrou de tendance longue** (MM5120 / MM81920 + premier croisement MM1280 / MM5120). Le système ALI (alignement) est affiché en observation seulement ; ses résultats sont dans le [backtest MA Alignment](Backtest_Paolo_MA_Alignment.md).
+
 ### Règles testées (identiques à l'indicateur)
 
-- **POL1** : polarité 3 moyennes (MM20 vs MM320 / MM1280 / MM5120), pullback MM5 / MM20 puis cassure ; stop à l'extrême de la polarité précédente ; sortie au changement de polarité.
-- **POL2 (D2)** : pendant la polarité, après un alignement strict MM80 > MM320 > MM1280 > MM5120, puis un **pullback profond** (MM80 et MM320 sous MM1280), puis le **retour** de l'alignement strict : pullback 5 / 20 puis cassure ; **stop au milieu MM1280 / MM5120** ; sortie au changement de polarité.
-- **ALI** : système Alignement (voir [Backtest MA Alignment](Backtest_Paolo_MA_Alignment.md)).
-- **Filtre MM81920** en M1 pour la polarité (et pour ALI si indiqué) ; pas de filtre en M15.
-- Positions indépendantes, une à la fois par système.
+- **Polarité** : acheteuse quand la MM20 est au-dessus des MM320, MM1280 et MM5120 ; vendeuse quand elle est sous les trois. Sortie de toutes les positions au changement de polarité.
+- **Verrou de tendance longue** (M1) : tendance longue = MM5120 contre MM81920. À chaque croisement MM5120 / MM81920, tous les signaux sont verrouillés ; ils se déverrouillent au premier croisement MM1280 / MM5120 dans le sens de la tendance longue survenu ensuite, et le restent jusqu'au croisement MM5120 / MM81920 suivant. Seuls les signaux dans le sens de la tendance longue sont pris.
+- **Règle du cloud hybride** : quand la MM5120 est entre la MM20480 et la MM81920, la clôture, la MM1280 et la pente de la MM5120 sur 1 280 bougies doivent toutes aller dans le sens du trade.
+- **POL1** (un par polarité) : pullback MM5 / MM20 au-delà du nuage des 3 moyennes, entrée à la cassure de l'extrême figé ; stop à l'extrême de la polarité précédente. **POL1-A** : MM1280 du bon côté de la MM5120. **POL1-B** : MM1280 du mauvais côté de la MM5120 mais du bon côté de la MM81920. Pas de POL1 si la MM1280 est du mauvais côté de la MM81920.
+- **POL2** (un par polarité) : alignement strict MM80 > MM320 > MM1280 > MM5120, puis pullback profond (la MM80 seule repasse sous la MM1280), puis réalignement strict, puis pullback MM5 / MM20 et cassure ; stop au milieu MM1280 / MM5120 (minimum 0,15 %).
+- Risque de 50 $ par position, frais inclus (or : 0,35 $ par once). POL1 et POL2 peuvent être ouverts en même temps.
 
-### Stop de la deuxième position de polarité
+### Or M1, 2010 → 2026 (50 $ par position)
 
-| Stop de POL2 | Or M1 2009-2026 (POL1 + POL2) | Bitcoin M15 | Bitcoin M1 |
-|---|---|---|---|
-| Extrême de la polarité précédente | +10 958 $ (baisse 1 411 $) · 7 années perdantes | +11 617 $ (381 $) | +4 397 $ (768 $) |
-| MM5120 | +14 238 $ (1 497 $) · 5 | +16 729 $ (443 $) | +6 018 $ (906 $) |
-| Plus bas du pullback profond | +14 725 $ (1 810 $) · 6 | +18 698 $ (423 $) | +7 479 $ (858 $) |
-| **Milieu MM1280 / MM5120 (retenu)** | **+17 682 $ (1 786 $) · 4** | **+20 401 $ (479 $)** | **+7 790 $ (890 $)** |
-
-### POL1 + POL2 (stop milieu), 50 $ par position
-
-| Marché | Période | Trades | Gagnants | Gain total | Baisse max | Années perdantes | Série de pertes max | Meilleur trade |
+| Configuration | Système | Trades | Gagnants | Gain | Baisse max | Années perdantes | Série de pertes max | R / trade |
 |---|---|---|---|---|---|---|---|---|
-| Or M1 | 2009 → 2026 | 2 241 | 25 % | +17 682 $ | 1 786 $ | 4 / 18 | 23 | 39,4 R |
-| Bitcoin M15 | 2012 → 2026 | 209 | 32 % | +20 401 $ | 479 $ | 1 / 15 | 11 | 96,3 R |
-| Bitcoin M1 | 2024 → 2026 | 541 | 26 % | +7 790 $ | 890 $ | 0 / 3 | 22 | 35,3 R |
-| Or M15 (100 $) | 2022 → 2026 | 45 | 27 % | +3 196 $ | 727 $ | 2 / 5 | 11 | 23,3 R |
+| Sans filtre | POL1 + POL2 | 3 658 | 24 % | +13 356 $ | 2 892 $ | 6 / 17 | 38 | 0,08 |
+| Filtre hybride seul | POL1 + POL2 | 1 684 | 25 % | +19 692 $ | 1 613 $ | 2 / 17 | 36 | 0,25 |
+| **Filtre hybride + verrou (indicateur)** | **POL1 + POL2** | **1 362** | **26 %** | **+19 383 $** | **1 389 $** | **1 / 17** | 38 | **0,31** |
+| Filtre hybride + verrou | POL1 | 1 038 | 24 % | +11 075 $ | 930 $ | 6 / 17 | 30 | 0,23 |
+| Filtre hybride + verrou | POL2 | 324 | 33 % | +8 308 $ | 1 085 $ | 2 / 17 | 12 | 0,56 |
 
-POL1 et POL2 peuvent être ouvertes en même temps : à 50 $ chacune, le risque engagé peut atteindre 100 $. À **25 $ par position** (50 $ maximum engagés) : or M1 +8 841 $ (baisse 893 $), Bitcoin M15 +10 201 $ (240 $), Bitcoin M1 +3 895 $ (445 $).
+- Le verrou garde le même gain que le filtre hybride seul, avec une baisse max plus faible, une meilleure pire année et une seule année perdante (2018).
+- À **25 $ par position** (50 $ maximum engagés) : +9 691 $, baisse max 695 $, 1 année perdante sur 17.
+- Temps en position : une position 62 % du temps, deux positions (POL1 + POL2) 38 %.
 
-### Les trois systèmes ensemble (16,7 $ par position, 50 $ maximum engagés)
+**Année par année (POL1 + POL2, 50 $ par position)**
 
-| Marché | Trades | Gagnants | Gain total | Baisse max | Années perdantes | Série de pertes max |
-|---|---|---|---|---|---|---|
-| Or M1 (ALI filtré 81920) | 4 083 | 29 % | +10 331 $ | **994 $** | 4 / 18 | 29 |
-| Bitcoin M15 | 430 | 33 % | **+17 063 $** | **244 $** | **0 / 15** | 13 |
-| Bitcoin M1 (ALI filtré 81920) | 1 003 | 29 % | +4 383 $ | 413 $ | 0 / 3 | 23 |
-
-### Positions simultanées
-
-| Marché | 1 position | 2 positions | 3 positions (part du temps en position) |
-|---|---|---|---|
-| Or M1 | 49 % | 34 % | 17 % |
-| Bitcoin M15 | 36 % | 40 % | 24 % |
-
-Les trois systèmes ne sont **jamais** en sens opposé : leurs risques s'additionnent. POL2 et ALI se déclenchent souvent ensemble au réalignement strict après un pullback profond ; filtrer ALI dans ce cas a été testé et réduit le gain plus que la baisse. La gestion se fait donc par la **taille des positions**, pas par un filtre.
-
-### Source du filtre MM81920 (M1)
-
-Le filtre peut comparer à la MM81920 la **clôture** (`FILTSRC_PRICE`), la **MM5120** (`FILTSRC_MA4`) ou utiliser le mode **hybride cloud** (`FILTSRC_HYBRID`). Hybride : hors du cloud MM20480 / MM81920, MM5120 contre MM81920 ; quand la MM5120 est dans le cloud, seulement le sens où la clôture et la MM1280 sont du même côté de la MM5120 **et** où la MM5120 penche dans ce sens (par rapport à il y a 1280 bougies).
-
-| Marché | Système | Sans filtre | Clôture vs MM81920 | MM5120 vs MM81920 | Hybride |
+| Année | Hybride seul | Hybride + verrou | Année | Hybride seul | Hybride + verrou |
 |---|---|---|---|---|---|
-| Or M1 2009-2026 | POL1 + POL2 | +17 682 $ · baisse 1 786 $ · 4 / 18 | +16 622 $ · 1 626 $ · 4 / 18 | +16 546 $ · 1 487 $ · **3 / 18** | **+18 861 $ · 1 340 $** · 4 / 18 |
-| Or M1 2009-2026 | ALI | +14 018 $ · 3 492 $ · 4 / 18 | +13 310 $ · **1 753 $** · 4 / 18 | +12 987 $ · 1 956 $ · 3 / 18 | **+16 436 $** · 2 830 $ · **2 / 18** |
-| Bitcoin M1 2024-2026 | POL1 + POL2 | +7 790 $ · 890 $ | **+8 310 $** · 829 $ | +7 187 $ · 829 $ | +4 228 $ · 867 $ |
-| Bitcoin M1 2024-2026 | ALI | +6 813 $ · 1 233 $ | **+5 360 $ · 600 $** | +5 140 $ · 630 $ | +4 452 $ · 921 $ |
+| 2010 | +28 $ | +283 $ | 2019 | −57 $ | +29 $ |
+| 2011 | +2 068 $ | +2 020 $ | 2020 | +1 399 $ | +1 622 $ |
+| 2012 | +834 $ | +869 $ | 2021 | +918 $ | +871 $ |
+| 2013 | +3 040 $ | +3 184 $ | 2022 | +812 $ | +316 $ |
+| 2014 | +2 855 $ | +3 184 $ | 2023 | +987 $ | +1 087 $ |
+| 2015 | +190 $ | +395 $ | 2024 | +1 025 $ | +1 264 $ |
+| 2016 | +1 955 $ | +1 170 $ | 2025 | +2 480 $ | +1 908 $ |
+| 2017 | +575 $ | +275 $ | 2026 | +1 344 $ | +1 407 $ |
+| 2018 | −760 $ | −501 $ | | | |
 
-(baisse = baisse max ; x / 18 = années perdantes.) Or, POL1 + POL2 hybride par moitié : 2009-2017 +11 327 $ (source MM5120 : +9 903 $), 2018-2026 +7 534 $ (+6 642 $) ; meilleur 13 années sur 18. En M15, le filtre reste coupé : sur le Bitcoin M15, toutes les versions du filtre divisaient le gain environ par deux.
+### POL1-A contre POL1-B (or M1, avec verrou)
 
-### Position de la MM5120 (Or M1, POL1 + POL2, filtre MM5120)
+| Type de POL1 | Trades | Gain | R / trade |
+|---|---|---|---|
+| POL1-A (MM1280 > MM5120 > MM81920 à l'achat) | 601 | +8 168 $ | 0,29 |
+| POL1-B (MM5120 > MM1280 > MM81920 à l'achat) | 437 | +2 907 $ | 0,15 |
 
-| Situation de la MM5120 à l'entrée | Trades | Gain | $ / trade | Années perdantes |
-|---|---|---|---|---|
-| A : du bon côté de la MM20480 **et** de la MM81920 | 1 293 | +14 961 $ | 11,6 $ | 4 / 18 |
-| B : dans le cloud (bon côté de la MM81920 seulement) | 572 | +1 585 $ | 2,8 $ | 9 / 18 |
-| A seul | 1 293 | +14 961 $ · baisse 1 390 $ | | 4 / 18 |
-| A + B à demi-risque | 1 865 | +15 753 $ · baisse 1 437 $ | | 4 / 18 |
-| A + B pleine puissance | 1 865 | **+16 546 $** · baisse 1 487 $ | | **3 / 18** |
+POL1-A est la reprise de la tendance longue après un faux retournement ; POL1-B est le retour après un pullback profond, une fois la tendance longue confirmée. Les deux sont rentables ; POL1-A gagne environ deux fois plus par trade. Seuls 6 POL1 en 16 ans ont eu lieu avec la MM1280 au-delà de la MM81920 (aucun poids statistique), d'où la règle « pas de POL1 si la MM1280 est du mauvais côté de la MM81920 ».
 
-- Le cas A fait environ 90 % du gain, mais supprimer ou réduire le cas B n'améliore pas le système : les trades B gagnent les années où A perd.
-- Dans le cloud, le côté de sortie de la MM5120 est annoncé environ 7 fois sur 10 quand la clôture, la MM1280 et la pente de la MM5120 sont d'accord (Or M1 72 %, Bitcoin M1 72 %, Bitcoin M15 75 %) ; l'ordre MM20480 / MM81920 ne prédit rien (44 à 56 %). Trades POL1 + POL2 sur l'or dans le cloud : +3 901 $ quand les trois sont d'accord, −1 910 $ sinon — c'est la base du mode hybride.
-- La MM5120 coincée dans le cloud n'annonce **pas** de mouvement explosif : l'amplitude des 5 120 bougies suivantes est légèrement inférieure à la moyenne. Les meilleurs trades viennent une fois le nouvel alignement installé (5 120 à 20 480 bougies après la sortie du cloud), pas juste à la sortie.
+### Pourquoi le verrou (or M1, POL1 + POL2 avec filtre hybride)
+
+**Résultats selon l'âge de la tendance longue à l'entrée**
+
+| Âge de la tendance longue | Trades | Résultat | R / trade |
+|---|---|---|---|
+| 0 à 5 jours | 262 | +24 R | 0,09 |
+| 5 à 15 jours | 295 | +89 R | 0,30 |
+| 15 à 30 jours | 277 | +43 R | 0,16 |
+| 30 à 60 jours | 362 | +146 R | 0,40 |
+| Plus de 60 jours | 451 | +127 R | 0,28 |
+
+| Tendance longue | Trades | Résultat | R / trade |
+|---|---|---|---|
+| Échoue en moins de 15 jours | 157 | −52 R | −0,33 |
+| Dure 15 jours ou plus | 1 541 | +473 R | +0,31 |
+
+Les pertes viennent des faux changements de tendance longue (la MM5120 croise la MM81920 puis recroise en quelques jours). Les trades écartés par le verrou (387 trades pris avant le premier croisement MM1280 / MM5120 de la tendance longue) faisaient **0 R** au total, avec 12 années perdantes sur 17 ; les POL1 d'anticipation au tout début d'une tendance longue perdaient de l'argent (−12 R).
+
+**Trades contre la tendance longue (sans filtre)**
+
+| | Dans le sens de la tendance longue (MM5120 vs MM81920) | Contre la tendance longue |
+|---|---|---|
+| POL1 | +191 R · 0,13 R / trade · 5 / 17 années perdantes | −37 R · −0,02 R / trade · 11 / 17 |
+| POL2 | +175 R · 0,45 R / trade · 5 / 17 | −37 R · −0,10 R / trade · 9 / 17 |
+
+Aucune des deux entrées ne fonctionne contre la tendance longue.
+
+### Vérifications des règles (or M1, avec verrou)
+
+| Vérification | Résultat | Décision |
+|---|---|---|
+| Pullback profond POL2 : MM80 seule sous la MM1280, contre MM80 sous la MM1280 **et** MM320 encore au-dessus | 324 trades +182 R (0,56) contre 320 trades +199 R (0,62) ; l'écart vient d'un seul trade à +20 R (autres trades différents : +0,9 R contre −2,3 R) | MM80 seule (plus simple, équivalent) |
+| Deuxième POL1 par polarité | 10 trades en 16 ans, −3 R | Un seul POL1 par polarité |
+| Verrou codé dans le moteur contre filtre appliqué après coup | Même gain ; baisse max réelle 28 R (contre 24 R avec le filtre après coup) | Chiffres du moteur retenus |
+
+### Bitcoin
+
+| Marché | Configuration | Trades | Gagnants | Gain | Baisse max | Années perdantes |
+|---|---|---|---|---|---|---|
+| Bitcoin M1 2024 → 2026 | Sans filtre | 1 010 | 23 % | +8 469 $ | 1 295 $ | 0 / 3 |
+| Bitcoin M1 2024 → 2026 | Filtre hybride seul | 416 | 25 % | +5 420 $ | 871 $ | 0 / 3 |
+| Bitcoin M1 2024 → 2026 | Filtre hybride + verrou | 346 | 27 % | +2 659 $ | 835 $ | 0 / 3 |
+| Bitcoin M15 2012 → 2026 | Sans filtre (filtre inactif en M15) | 207 | 33 % | +17 865 $ | 420 $ | 1 / 15 |
+
+Sur le Bitcoin M1, le filtre et le verrou réduisent la baisse max mais coupent le gain de 35 % et 69 % ; sur ce marché, POL1-B perdait avec le verrou (−297 $). Les données Bitcoin M1 ne couvrent que trois ans : le verrou n'y est pas validé.
 
 ### Réglages issus des tests
 
-| Marché | Systèmes affichés | Filtre MM81920 | Risque par position (compte 10 000 $, 50 $ max engagés) |
+| Marché | Filtre macro (`InpFilterMode`) | Signaux | Risque par position (compte 10 000 $) |
 |---|---|---|---|
-| Or M1 | POL1 + POL2 + ALI | AUTO · source polarité Hybride · source ALI MM5120 (Hybride = plus de gain, baisse plus grande) | ≈ 16,7 $ |
-| Or M1 (variante prudente) | POL1 + POL2 | AUTO · source Hybride | 25 $ |
-| Bitcoin M1 | POL1 + POL2 + ALI | AUTO · sources MM5120 (ou clôture) | ≈ 16,7 $ |
-| Bitcoin M15 | POL1 + POL2 + ALI | AUTO (inactif en M15) | ≈ 16,7 $ |
+| Or M1 | AUTO (verrou actif) | POL1-A + POL1-B + POL2 | 25 $ (50 $ max engagés) |
+| Bitcoin M1 | OFF (verrou non validé sur ce marché) | POL1 + POL2 | 25 $ |
+| Bitcoin M15 | AUTO (inactif en M15) | POL1 + POL2 | 25 $ |
+
+### Limites
+
+- Simulation bougie par bougie sur les clôtures M1 ; spreads, glissements et swaps au-delà du coût fixe non modélisés.
+- Les périodes des moyennes ont été choisies sur ces mêmes marchés : les résultats sont « dans l'échantillon ».
+- Les performances passées ne préjugent pas des performances futures.
