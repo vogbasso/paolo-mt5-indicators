@@ -154,6 +154,8 @@ static bool g_warnedHistory = false;
 
 FullState g_stateHistory[];
 int       g_debugFileHandle = INVALID_HANDLE;
+datetime  g_lastExportBarTime = 0;
+string    g_exportedKeysThisBar[];
 
 //+------------------------------------------------------------------+
 void InitLanguage()
@@ -442,9 +444,52 @@ int OnInit()
 }
 
 //+------------------------------------------------------------------+
-void ExportSignal(const string action, datetime t, int type, int dir, double entryP, double slP, double exitP, double rVal)
+void ExportReset()
 {
-   if(!InpDebugExport) return;
+   if(g_debugFileHandle != INVALID_HANDLE)
+   {
+      FileClose(g_debugFileHandle);
+      g_debugFileHandle = INVALID_HANDLE;
+   }
+   g_lastExportBarTime = 0;
+   ArrayResize(g_exportedKeysThisBar, 0);
+
+   if(InpDebugExport)
+   {
+      g_debugFileHandle = FileOpen("PPA_signals.csv", FILE_WRITE|FILE_CSV|FILE_ANSI, ',');
+      if(g_debugFileHandle != INVALID_HANDLE)
+         FileWrite(g_debugFileHandle, "Time", "Action", "Type", "Direction", "EntryPrice", "SLPrice", "ExitPrice", "R");
+   }
+}
+
+void ExportSignal(const string action, datetime t, int type, int dir, double entryP, double slP, double exitP, double rVal, bool isClosed)
+{
+   if(!InpDebugExport || !isClosed) return;
+
+   if(t < g_lastExportBarTime) return;
+
+   string key = StringFormat("%s|%s|%d|%d|%.5f|%.5f|%.5f|%.2f",
+                             TimeToString(t, TIME_DATE|TIME_MINUTES), action, type, dir, entryP, slP, exitP, rVal);
+
+   if(t > g_lastExportBarTime)
+   {
+      g_lastExportBarTime = t;
+      ArrayResize(g_exportedKeysThisBar, 0);
+   }
+   else
+   {
+      int n = ArraySize(g_exportedKeysThisBar);
+      for(int k = 0; k < n; k++)
+      {
+         if(g_exportedKeysThisBar[k] == key)
+            return;
+      }
+   }
+
+   int nKeys = ArraySize(g_exportedKeysThisBar);
+   ArrayResize(g_exportedKeysThisBar, nKeys + 1);
+   g_exportedKeysThisBar[nKeys] = key;
+
    if(g_debugFileHandle == INVALID_HANDLE)
    {
       g_debugFileHandle = FileOpen("PPA_signals.csv", FILE_WRITE|FILE_CSV|FILE_ANSI, ',');
@@ -503,6 +548,7 @@ int OnCalculate(const int rates_total,
    {
       ObjectsDeleteAll(0, objPrefix);
       objChanged = true;
+      ExportReset();
    }
 
    if(BarsCalculated(h_fast) < rates_total || BarsCalculated(h_sig) < rates_total ||
@@ -816,7 +862,7 @@ int OnCalculate(const int rates_total,
             DrawCustomText("P1_SL_TXT_" + IntegerToString((long)cTime), cTime, slP, polName + " SL " + DoubleToString(slP, _Digits), cPol, (eDir==1?ANCHOR_LEFT_LOWER:ANCHOR_LEFT_UPPER));
             DeleteHLineSegment("P1_LVL_WAIT");
             objChanged = true;
-            ExportSignal("ENTRY", cTime, eType, eDir, entryP, slP, 0.0, 0.0);
+            ExportSignal("ENTRY", cTime, eType, eDir, entryP, slP, 0.0, 0.0, (i < rates_total - 1));
          }
          else if(eType == 3)
          {
@@ -830,7 +876,7 @@ int OnCalculate(const int rates_total,
             DrawCustomText("P2_SL_TXT_" + IntegerToString((long)cTime), cTime, slP, "POL2 SL " + DoubleToString(slP, _Digits), cPol2, (eDir==1?ANCHOR_LEFT_LOWER:ANCHOR_LEFT_UPPER));
             DeleteHLineSegment("P2_LVL_WAIT");
             objChanged = true;
-            ExportSignal("ENTRY", cTime, eType, eDir, entryP, slP, 0.0, 0.0);
+            ExportSignal("ENTRY", cTime, eType, eDir, entryP, slP, 0.0, 0.0, (i < rates_total - 1));
          }
          else if(eType == 4)
          {
@@ -843,7 +889,7 @@ int OnCalculate(const int rates_total,
             DrawCustomText("AL_SL_TXT_" + IntegerToString((long)cTime), cTime, slP, "ALI SL " + DoubleToString(slP, _Digits), cAli, (eDir==1?ANCHOR_LEFT_LOWER:ANCHOR_LEFT_UPPER));
             DeleteHLineSegment("AL_LVL_WAIT");
             objChanged = true;
-            ExportSignal("ENTRY", cTime, eType, eDir, entryP, slP, 0.0, 0.0);
+            ExportSignal("ENTRY", cTime, eType, eDir, entryP, slP, 0.0, 0.0, (i < rates_total - 1));
          }
       }
 
@@ -899,7 +945,7 @@ int OnCalculate(const int rates_total,
             else
                DrawSignal("P1_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrDarkOrange, StringFormat("%s %s%.1fR", lbl, sign, exitR), (xDir == 1), curATR);
             objChanged = true;
-            ExportSignal("EXIT", cTime, xType, xDir, 0.0, slP, exitP, exitR);
+            ExportSignal("EXIT", cTime, xType, xDir, 0.0, slP, exitP, exitR, (i < rates_total - 1));
          }
          else if(xType == 3)
          {
@@ -910,7 +956,7 @@ int OnCalculate(const int rates_total,
             else
                DrawSignal("P2_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrDarkOrange, StringFormat("POL2 %s%.1fR", sign, exitR), (xDir == 1), curATR);
             objChanged = true;
-            ExportSignal("EXIT", cTime, xType, xDir, 0.0, slP, exitP, exitR);
+            ExportSignal("EXIT", cTime, xType, xDir, 0.0, slP, exitP, exitR, (i < rates_total - 1));
          }
          else if(xType == 4)
          {
@@ -921,7 +967,7 @@ int OnCalculate(const int rates_total,
             else
                DrawSignal("AL_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrOrange, StringFormat("ALI %s%.1fR", sign, exitR), (xDir == 1), curATR);
             objChanged = true;
-            ExportSignal("EXIT", cTime, xType, xDir, 0.0, slP, exitP, exitR);
+            ExportSignal("EXIT", cTime, xType, xDir, 0.0, slP, exitP, exitR, (i < rates_total - 1));
          }
       }
 
