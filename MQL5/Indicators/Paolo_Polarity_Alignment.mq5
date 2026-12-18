@@ -124,6 +124,10 @@ input group "=== 5. Alertes / Alerts ==="
 input bool               InpAlerts              = false;        // [✔] Alertes sonores & pop-up / Sound & pop-up alerts
 input bool               InpEnablePush          = false;        // Notifications push mobiles / Mobile push notifications
 
+input group "=== 5b. Alerte Alignement parfait / Perfect alignment alert ==="
+input bool               InpAlertPerfect        = true;         // [✔] Alerte alignement parfait 80→81920 / Perfect alignment alert
+input bool               InpAlertPerfectPB      = true;         // [✔] Alerte pullback 20/80 + breakout / Pullback & breakout alerts
+
 input group "=== 6. Debug & Export ==="
 input bool               InpDebugExport         = false;        // [ ] Exporter signaux dans PPA_signals.csv / Export signals
 
@@ -149,8 +153,14 @@ int      h_mid = INVALID_HANDLE;   // MM20480 du cloud hybride
 bool     isFrench = false;
 bool     firstRun = true;
 datetime lastAlertTime = 0;
+datetime lastPerfectAlertTime = 0;
 string   objPrefix = "";
 static bool g_warnedHistory = false;
+
+int      g_perfDir = 0;
+bool     g_pbActive = false;
+double   g_pbExt = 0.0;
+bool     g_pbLevelSent = false;
 
 FullState g_stateHistory[];
 int       g_debugFileHandle = INVALID_HANDLE;
@@ -579,7 +589,11 @@ int OnCalculate(const int rates_total,
 
    if(firstRun)
    {
-      if(rates_total > 2) lastAlertTime = time[rates_total - 2];
+      if(rates_total > 2)
+      {
+         lastAlertTime = time[rates_total - 2];
+         lastPerfectAlertTime = time[rates_total - 2];
+      }
       firstRun = false;
    }
 
@@ -1227,6 +1241,142 @@ int OnCalculate(const int rates_total,
          }
 
          lastAlertTime = barTime;
+      }
+   }
+
+   // ==============================================================
+   // ALERTES ALIGNEMENT PARFAIT (80 -> 81920) SUR BARRE CLÔTURÉE
+   // ==============================================================
+   if((InpAlertPerfect || InpAlertPerfectPB) && rates_total > 2 && prev_calculated > 0)
+   {
+      int lastClosedBar = rates_total - 2;
+      datetime barTime  = time[lastClosedBar];
+
+      if(barTime != lastPerfectAlertTime)
+      {
+         int kClosed = lastClosedBar - base_idx;
+         if(kClosed >= 0 && kClosed < ArraySize(mS) && kClosed < ArraySize(a1) &&
+            kClosed < ArraySize(a2) && kClosed < ArraySize(a3) && kClosed < ArraySize(a4))
+         {
+            double v20   = mS[kClosed];
+            double v80   = a1[kClosed];
+            double v320  = a2[kClosed];
+            double v1280 = a3[kClosed];
+            double v5120 = a4[kClosed];
+            double v20480 = (midCopied && ArraySize(mMid) > kClosed) ? mMid[kClosed] : 0.0;
+            double v81920 = (filtCopied && ArraySize(mFilt) > kClosed) ? mFilt[kClosed] : 0.0;
+
+            bool validMAs = (v20 > 0.0 && v20 != EMPTY_VALUE &&
+                             v80 > 0.0 && v80 != EMPTY_VALUE &&
+                             v320 > 0.0 && v320 != EMPTY_VALUE &&
+                             v1280 > 0.0 && v1280 != EMPTY_VALUE &&
+                             v5120 > 0.0 && v5120 != EMPTY_VALUE &&
+                             v20480 > 0.0 && v20480 != EMPTY_VALUE &&
+                             v81920 > 0.0 && v81920 != EMPTY_VALUE);
+
+            if(validMAs)
+            {
+               int perfectDir = 0;
+               if(v80 > v320 && v320 > v1280 && v1280 > v5120 && v5120 > v20480 && v20480 > v81920)
+                  perfectDir = 1;
+               else if(v80 < v320 && v320 < v1280 && v1280 < v5120 && v5120 < v20480 && v20480 < v81920)
+                  perfectDir = -1;
+
+               string tfStr = EnumToString(_Period);
+
+               // Début d'épisode
+               if(g_perfDir == 0 && perfectDir != 0)
+               {
+                  g_perfDir = perfectDir;
+                  g_pbActive = false;
+                  g_pbLevelSent = false;
+                  g_pbExt = (g_perfDir == 1) ? high[lastClosedBar] : low[lastClosedBar];
+
+                  if(InpAlertPerfect)
+                  {
+                     string msg = isFrench ? StringFormat("[ALIGNEMENT PARFAIT] 80→81920 %s [%s] [%s]", (g_perfDir == 1 ? "ACHAT" : "VENTE"), _Symbol, tfStr)
+                                           : StringFormat("[PERFECT ALIGNMENT] 80→81920 %s [%s] [%s]", (g_perfDir == 1 ? "BUY" : "SELL"), _Symbol, tfStr);
+                     Alert(msg);
+                     if(InpEnablePush) SendNotification(msg);
+                  }
+               }
+               // Fin d'épisode : MM80 croise MM1280 contre l'alignement
+               else if(g_perfDir != 0 && (v80 - v1280) * (double)g_perfDir < 0.0)
+               {
+                  g_perfDir = 0;
+                  g_pbActive = false;
+                  g_pbLevelSent = false;
+                  g_pbExt = 0.0;
+               }
+
+               // Suivi et pullback pendant un épisode actif
+               if(g_perfDir != 0)
+               {
+                  if(!g_pbActive)
+                  {
+                     // Suivi de l'extrême avant pullback
+                     if(g_perfDir == 1)
+                     {
+                        if(high[lastClosedBar] > g_pbExt) g_pbExt = high[lastClosedBar];
+                     }
+                     else
+                     {
+                        if(low[lastClosedBar] < g_pbExt) g_pbExt = low[lastClosedBar];
+                     }
+
+                     // Détection de pullback MM20 / MM80
+                     if((v20 - v80) * (double)g_perfDir < 0.0)
+                     {
+                        g_pbActive = true;
+                        g_pbLevelSent = true;
+
+                        if(InpAlertPerfectPB)
+                        {
+                           string msg = isFrench ? StringFormat("[PULLBACK 20/80] %s – niveau breakout : %s [%s] [%s]",
+                                                                (g_perfDir == 1 ? "ACHAT" : "VENTE"),
+                                                                DoubleToString(g_pbExt, _Digits), _Symbol, tfStr)
+                                                 : StringFormat("[PULLBACK 20/80] %s – breakout level : %s [%s] [%s]",
+                                                                (g_perfDir == 1 ? "BUY" : "SELL"),
+                                                                DoubleToString(g_pbExt, _Digits), _Symbol, tfStr);
+                           Alert(msg);
+                           if(InpEnablePush) SendNotification(msg);
+                        }
+                     }
+                  }
+                  else
+                  {
+                     // Breakout du niveau d'extrême
+                     bool breakout = (g_perfDir == 1 && high[lastClosedBar] > g_pbExt) ||
+                                     (g_perfDir == -1 && low[lastClosedBar] < g_pbExt);
+
+                     if(breakout)
+                     {
+                        if(InpAlertPerfectPB)
+                        {
+                           string msg = isFrench ? StringFormat("[BREAKOUT] %s au-delà de %s – stop MM320 : %s – sortie : 80 croise 1280 [%s] [%s]",
+                                                                (g_perfDir == 1 ? "ACHAT" : "VENTE"),
+                                                                DoubleToString(g_pbExt, _Digits),
+                                                                DoubleToString(v320, _Digits),
+                                                                _Symbol, tfStr)
+                                                 : StringFormat("[BREAKOUT] %s beyond %s – stop MA320 : %s – exit : 80 crosses 1280 [%s] [%s]",
+                                                                (g_perfDir == 1 ? "BUY" : "SELL"),
+                                                                DoubleToString(g_pbExt, _Digits),
+                                                                DoubleToString(v320, _Digits),
+                                                                _Symbol, tfStr);
+                           Alert(msg);
+                           if(InpEnablePush) SendNotification(msg);
+                        }
+
+                        g_pbActive = false;
+                        g_pbLevelSent = false;
+                        g_pbExt = (g_perfDir == 1) ? high[lastClosedBar] : low[lastClosedBar];
+                     }
+                  }
+               }
+            }
+         }
+
+         lastPerfectAlertTime = barTime;
       }
    }
 

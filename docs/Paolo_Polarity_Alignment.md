@@ -73,6 +73,15 @@ One POL2 per polarity, lock open, in the long-trend direction:
 
 The alignment ribbon is shown by default (`InpShowAliRibbon = true`). ALI virtual trades (strict alignment, 5 / 20 pullback, midpoint stop, exit when the ribbon turns orange) are off by default (`InpShowAliSignals = false`) and also follow the macro lock.
 
+### 🔔 7. Perfect alignment alerts (80 → 81920)
+
+Monitors the full hierarchy of moving averages: MA80 / MA320 / MA1280 / MA5120 / MA20480 / MA81920.
+* **Alert 1 (Episode start)**: triggered when all 6 moving averages are strictly aligned (buy: `80 > 320 > 1280 > 5120 > 20480 > 81920`; sell: inverse).
+* **Tracking & Pullback (Alert 2)**: keeps track of the extreme reached during the impulse; when MA20 crosses back over MA80, an alert broadcasts the breakout level.
+* **Breakout (Alert 3)**: triggered when the price breaks the extreme level, giving the MA320 level as reference stop and MA80 crossing MA1280 as exit.
+* **Episode end**: the episode ends silently when MA80 crosses MA1280 against the direction of the alignment.
+* Controlled by `InpAlertPerfect` and `InpAlertPerfectPB` (independent of `InpAlerts`, mobile notifications via `InpEnablePush`).
+
 ### ⚙️ Main inputs
 
 | Input | Default | Role |
@@ -171,6 +180,15 @@ Un POL2 par polarité, verrou ouvert, dans le sens de la tendance longue :
 ### 📏 6. Système d'alignement (ALI, observation)
 
 Le ruban d'alignement est affiché par défaut (`InpShowAliRibbon = true`). Les trades virtuels ALI (alignement strict, pullback 5 / 20, stop au milieu, sortie quand le ruban passe à l'orange) sont désactivés par défaut (`InpShowAliSignals = false`) et suivent aussi le verrou macro.
+
+### 🔔 7. Alertes alignement parfait (80 → 81920)
+
+Surveille la hiérarchie complète des moyennes mobiles : MM80 / MM320 / MM1280 / MM5120 / MM20480 / MM81920.
+* **Alerte 1 (Début d'épisode)** : déclenchée lorsque les 6 moyennes sont en alignement strict parfait (achat : `80 > 320 > 1280 > 5120 > 20480 > 81920` ; vente : inverse).
+* **Suivi & Pullback (Alerte 2)** : suit l'extrême atteint par l'impulsion ; dès que la MM20 croise la MM80, une alerte est émise avec le niveau de cassure attendu.
+* **Breakout (Alerte 3)** : déclenchée à la cassure de l'extrême, avec le niveau de la MM320 comme stop de référence et la sortie sur croisement 80/1280.
+* **Fin d'épisode** : clôture silencieuse dès que la MM80 croise la MM1280 contre l'alignement.
+* Paramétrable via `InpAlertPerfect` et `InpAlertPerfectPB` (indépendantes de `InpAlerts`, notifications mobiles via `InpEnablePush`).
 
 ### ⚙️ Paramètres principaux
 
