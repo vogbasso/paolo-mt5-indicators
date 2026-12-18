@@ -1100,6 +1100,14 @@ int OnCalculate(const int rates_total,
       txtL1 = isFrench ? "POL: Attente polarité | Neutre" : "POL: Waiting polarity | Neutral";
    }
 
+   if(g_perfDir != 0)
+   {
+      if(isFrench)
+         txtL1 += (g_perfDir == 1) ? " | ALIGNEMENT PARFAIT ACHAT" : " | ALIGNEMENT PARFAIT VENTE";
+      else
+         txtL1 += (g_perfDir == 1) ? " | PERFECT ALIGNMENT BUY" : " | PERFECT ALIGNMENT SELL";
+   }
+
    // 2. Line 2: Macro Trend Lock & Alignment
    color colL2 = clrDimGray;
    string txtL2 = "";
