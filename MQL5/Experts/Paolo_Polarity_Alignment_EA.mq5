@@ -135,7 +135,7 @@ void     SendEANotification(const string text);
 
 // Chart Drawing Functions
 void     ChartDrawEntry(datetime t, int type, int dir, double price, double slPrice);
-void     ChartDrawExit(datetime t, int type, int dir, double exitPrice, double rVal);
+void     ChartDrawExit(datetime t, datetime openTime, int type, int dir, double exitPrice, double rVal);
 void     ChartDrawPending(int type, datetime t, double price, int dir);
 void     ChartDeletePending(int type);
 
@@ -471,13 +471,7 @@ void ManagePendingOrders(const PPA_Events &ev)
       ChartDeletePending(3);
    }
 
-   // 2. Check missed entries triggered on closed bar
-   for(int e = 0; e < ev.numEntries; e++)
-   {
-      HandleMissedEntry(ev.entries[e]);
-   }
-
-   // 3. Daily Loss check
+   // 2. Daily Loss check
    if(IsDailyLossExceeded())
    {
       CancelAllPendingOrders();
@@ -516,7 +510,13 @@ void ManagePendingOrders(const PPA_Events &ev)
       }
    }
 
-   // 5. Place or update armed pending orders
+   // 5. Check missed entries triggered on closed bar
+   for(int e = 0; e < ev.numEntries; e++)
+   {
+      HandleMissedEntry(ev.entries[e]);
+   }
+
+   // 6. Place or update armed pending orders
    for(int i = 0; i < ev.numArmed; i++)
    {
       HandleArmedSignal(ev.armed[i]);
@@ -944,7 +944,7 @@ void CheckOpenPositionsClosures()
          Print(msg);
          SendEANotification(msg);
          ExportSignalEA("EXIT", TimeCurrent(), g_trackedPos[t].type, g_trackedPos[t].dir, 0.0, g_trackedPos[t].slPrice, exitP, rVal);
-         ChartDrawExit(TimeCurrent(), g_trackedPos[t].type, g_trackedPos[t].dir, exitP, rVal);
+         ChartDrawExit(TimeCurrent(), g_trackedPos[t].openTime, g_trackedPos[t].type, g_trackedPos[t].dir, exitP, rVal);
 
          // Remove from tracked array
          for(int j = t; j < trackedCount - 1; j++)
@@ -965,7 +965,18 @@ void CheckOpenPositionsClosures()
             bool exists = false;
             for(int t = 0; t < trackedCount; t++)
             {
-               if(g_trackedPos[t].ticket == ticket) { exists = true; break; }
+               if(g_trackedPos[t].ticket == ticket)
+               {
+                  exists = true;
+                  if(InpShowOnChart)
+                  {
+                     string sType = (g_trackedPos[t].type == 1 ? "POL1A" : (g_trackedPos[t].type == 2 ? "POL1B" : "POL2"));
+                     string slName = OBJ_PREFIX + "SL_" + sType + "_" + IntegerToString((long)g_trackedPos[t].openTime);
+                     if(ObjectFind(0, slName) >= 0)
+                        ObjectSetInteger(0, slName, OBJPROP_TIME, 1, TimeCurrent());
+                  }
+                  break;
+               }
             }
             if(!exists)
             {
@@ -1197,16 +1208,20 @@ void ChartDrawEntry(datetime t, int type, int dir, double price, double slPrice)
       ObjectSetInteger(0, slName, OBJPROP_COLOR, clr);
       ObjectSetInteger(0, slName, OBJPROP_STYLE, STYLE_SOLID);
       ObjectSetInteger(0, slName, OBJPROP_WIDTH, 2);
-      ObjectSetInteger(0, slName, OBJPROP_RAY_RIGHT, true);
+      ObjectSetInteger(0, slName, OBJPROP_RAY_RIGHT, false);
       ObjectSetInteger(0, slName, OBJPROP_HIDDEN, true);
    }
 }
 
-void ChartDrawExit(datetime t, int type, int dir, double exitPrice, double rVal)
+void ChartDrawExit(datetime t, datetime openTime, int type, int dir, double exitPrice, double rVal)
 {
    if(!InpShowOnChart) return;
    string sType = (type == 1 ? "POL1A" : (type == 2 ? "POL1B" : "POL2"));
    string arrName = OBJ_PREFIX + "X_" + sType + "_" + IntegerToString((long)t);
+   string slName  = OBJ_PREFIX + "SL_" + sType + "_" + IntegerToString((long)openTime);
+
+   if(ObjectFind(0, slName) >= 0)
+      ObjectSetInteger(0, slName, OBJPROP_TIME, 1, t);
 
    color clr = (rVal >= 0.0 ? clrDodgerBlue : clrRed);
    if(ObjectCreate(0, arrName, OBJ_ARROW, 0, t, exitPrice))
