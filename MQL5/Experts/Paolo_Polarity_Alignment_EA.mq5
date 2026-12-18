@@ -81,9 +81,12 @@ int               h_fast, h_sig, h_ma1, h_ma2, h_ma3, h_ma4, h_filt, h_mid;
 FullState         g_state;
 PPA_Params        g_params;
 
+bool              g_stateReady           = false;
 datetime          g_lastProcessedBarTime = 0;
 datetime          g_currentPolarityID    = 0;
-datetime          g_lastDayTracked       = 0;
+datetime          g_lastDailyLossAlertDay = 0;
+datetime          g_lastSpreadWarnBar    = 0;
+datetime          g_lastOrderErrorBar    = 0;
 
 int               g_debugFileHandle      = INVALID_HANDLE;
 const string      OBJ_PREFIX             = "PPAEA_";
@@ -114,10 +117,12 @@ void     ProcessBar(datetime barT, double bOpen, double bHigh, double bLow, doub
                     double cMid, double cFilt, double v4Prior,
                     double v1_p, double v2_p, double v3_p, double v4_p,
                     bool filtAct, bool hasHist, bool cCopied, bool slCopied, bool isLive);
-void     RebuildHistory();
+bool     RebuildHistory();
+void     InitStartupPositions();
 void     CheckOpenPositionsClosures();
 void     ManagePendingOrders(const PPA_Events &ev);
 void     HandleArmedSignal(const PPA_ArmedSignal &arm);
+void     HandleMissedEntry(const PPA_TradeEntry &en);
 void     CancelPendingOrdersByType(int subType);
 void     CancelAllPendingOrders();
 void     ClosePositionsOnPolarity();
@@ -127,6 +132,12 @@ bool     IsDailyLossExceeded();
 void     UpdateHUD();
 void     ExportSignalEA(const string action, datetime t, int type, int dir, double entryP, double slP, double exitP, double rVal);
 void     SendEANotification(const string text);
+
+// Chart Drawing Functions
+void     ChartDrawEntry(datetime t, int type, int dir, double price, double slPrice);
+void     ChartDrawExit(datetime t, int type, int dir, double exitPrice, double rVal);
+void     ChartDrawPending(int type, datetime t, double price, int dir);
+void     ChartDeletePending(int type);
 
 //+------------------------------------------------------------------+
 //| Expert initialization function                                   |
@@ -183,7 +194,7 @@ int OnInit()
          FileWrite(g_debugFileHandle, "Time", "Action", "Type", "Direction", "EntryPrice", "SLPrice", "ExitPrice", "R");
    }
 
-   RebuildHistory();
+   InitStartupPositions();
    return INIT_SUCCEEDED;
 }
 
@@ -212,20 +223,67 @@ void OnDeinit(const int reason)
 }
 
 //+------------------------------------------------------------------+
+//| Initialize already opened positions at startup (no alerts/export)|
+//+------------------------------------------------------------------+
+void InitStartupPositions()
+{
+   ArrayResize(g_trackedPos, 0);
+   int curTotal = PositionsTotal();
+   for(int p = 0; p < curTotal; p++)
+   {
+      if(m_pos.SelectByIndex(p))
+      {
+         if(m_pos.Symbol() == _Symbol && m_pos.Magic() == InpMagicNumber)
+         {
+            int sType = 1;
+            string cmt = m_pos.Comment();
+            if(StringFind(cmt, "POL1B") >= 0)      sType = 2;
+            else if(StringFind(cmt, "POL2") >= 0)  sType = 3;
+
+            // Extract polarity ID from comment: "PPA POL1A <id>"
+            datetime posPolarityID = 0;
+            string parts[];
+            int cnt = StringSplit(cmt, ' ', parts);
+            if(cnt >= 3)
+               posPolarityID = (datetime)StringToInteger(parts[2]);
+
+            if(sType == 1 && posPolarityID > 0) g_tradedP1A_PolarityID = posPolarityID;
+            if(sType == 2 && posPolarityID > 0) g_tradedP1B_PolarityID = posPolarityID;
+            if(sType == 3 && posPolarityID > 0) g_tradedP2_PolarityID  = posPolarityID;
+
+            TrackedPosition tp;
+            tp.ticket    = m_pos.Ticket();
+            tp.type      = sType;
+            tp.dir       = (m_pos.PositionType() == POSITION_TYPE_BUY) ? 1 : -1;
+            tp.openPrice = m_pos.PriceOpen();
+            tp.slPrice   = m_pos.StopLoss();
+            tp.volume    = m_pos.Volume();
+            tp.openTime  = (datetime)m_pos.Time();
+
+            int n = ArraySize(g_trackedPos);
+            ArrayResize(g_trackedPos, n + 1);
+            g_trackedPos[n] = tp;
+         }
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
 //| Rebuild state on past closed bars                                |
 //+------------------------------------------------------------------+
-void RebuildHistory()
+bool RebuildHistory()
 {
    int total = iBars(_Symbol, _Period);
    int maxMA = MathMax(MathMax(InpMA1, InpMA2), MathMax(InpMA3, InpMA4));
-   if(total < maxMA + 20) return;
+   if(total < maxMA + 20) return false;
 
    int barsToProcess = total - 1; // All closed bars
-   if(barsToProcess <= 0) return;
+   if(barsToProcess <= 0) return false;
 
+   int req = barsToProcess + 1;
    MqlRates rates[];
    ArraySetAsSeries(rates, false);
-   if(CopyRates(_Symbol, _Period, 0, barsToProcess + 1, rates) < barsToProcess) return;
+   if(CopyRates(_Symbol, _Period, 0, req, rates) != req) return false;
 
    double mF[], mS[], a1[], a2[], a3[], a4[], mFilt[], mMid[], a4x[];
    ArraySetAsSeries(mF, false);
@@ -238,34 +296,37 @@ void RebuildHistory()
    ArraySetAsSeries(mMid, false);
    ArraySetAsSeries(a4x, false);
 
-   CopyBuffer(h_fast, 0, 0, barsToProcess + 1, mF);
-   CopyBuffer(h_sig,  0, 0, barsToProcess + 1, mS);
-   CopyBuffer(h_ma1,  0, 0, barsToProcess + 1, a1);
-   CopyBuffer(h_ma2,  0, 0, barsToProcess + 1, a2);
-   CopyBuffer(h_ma3,  0, 0, barsToProcess + 1, a3);
-   CopyBuffer(h_ma4,  0, 0, barsToProcess + 1, a4);
+   if(CopyBuffer(h_fast, 0, 0, req, mF) != req) return false;
+   if(CopyBuffer(h_sig,  0, 0, req, mS) != req) return false;
+   if(CopyBuffer(h_ma1,  0, 0, req, a1) != req) return false;
+   if(CopyBuffer(h_ma2,  0, 0, req, a2) != req) return false;
+   if(CopyBuffer(h_ma3,  0, 0, req, a3) != req) return false;
+   if(CopyBuffer(h_ma4,  0, 0, req, a4) != req) return false;
 
    bool hasHistory = (total >= InpFilterMA + 10);
    bool filtCopied = false;
-   if(hasHistory && CopyBuffer(h_filt, 0, 0, barsToProcess + 1, mFilt) == barsToProcess + 1)
+   if(hasHistory)
+   {
+      if(CopyBuffer(h_filt, 0, 0, req, mFilt) != req) return false;
       filtCopied = true;
+   }
 
    bool midCopied = false;
    int base_x = 0;
-   if(hasHistory && CopyBuffer(h_mid, 0, 0, barsToProcess + 1, mMid) == barsToProcess + 1)
+   if(hasHistory)
    {
-      int ext = MathMin(total, barsToProcess + 1 + InpHybridSlope);
-      if(CopyBuffer(h_ma4, 0, 0, ext, a4x) == ext)
-      {
-         base_x = total - ext;
-         midCopied = true;
-      }
+      if(CopyBuffer(h_mid, 0, 0, req, mMid) != req) return false;
+      int ext = MathMin(total, req + InpHybridSlope);
+      if(CopyBuffer(h_ma4, 0, 0, ext, a4x) != ext) return false;
+      base_x = total - ext;
+      midCopied = true;
    }
 
    bool filterActive = (InpFilterMode == FILTER_ON || (InpFilterMode == FILTER_AUTO && _Period == PERIOD_M1));
 
-   ZeroMemory(g_state);
-   g_currentPolarityID = 0;
+   FullState tempState;
+   ZeroMemory(tempState);
+   datetime tempPolarityID = 0;
 
    for(int i = 0; i < barsToProcess; i++)
    {
@@ -278,15 +339,44 @@ void RebuildHistory()
       double v4Slope = (midCopied && kx - InpHybridSlope >= 0 && ArraySize(a4x) > kx - InpHybridSlope) ? a4x[kx - InpHybridSlope] : 0.0;
       bool slCopied = (midCopied && kx - InpHybridSlope >= 0);
 
-      ProcessBar(rates[i].time, rates[i].open, rates[i].high, rates[i].low, rates[i].close, i,
-                 mF[i], mS[i], a1[i], a2[i], a3[i], a4[i],
-                 midV, fV, v4Slope,
-                 a1[k_prev], a2[k_prev], a3[k_prev], a4[k_prev],
-                 filterActive, hasHistory, midCopied, slCopied, false);
+      PPA_Bar b;
+      b.time             = rates[i].time;
+      b.open             = rates[i].open;
+      b.high             = rates[i].high;
+      b.low              = rates[i].low;
+      b.close            = rates[i].close;
+      b.barIndex         = i;
+      b.maFast           = mF[i];
+      b.maSig            = mS[i];
+      b.ma1              = a1[i];
+      b.ma2              = a2[i];
+      b.ma3              = a3[i];
+      b.ma4              = a4[i];
+      b.maCloud          = midV;
+      b.maFilt           = fV;
+      b.ma4SlopePrior    = v4Slope;
+      b.ma1_p            = a1[k_prev];
+      b.ma2_p            = a2[k_prev];
+      b.ma3_p            = a3[k_prev];
+      b.ma4_p            = a4[k_prev];
+      b.filterActive     = filterActive;
+      b.hasEnoughHistory = hasHistory;
+      b.cloudCopied      = midCopied;
+      b.slopeCopied      = slCopied;
+
+      PPA_Events ev;
+      PPA_Step(g_params, b, tempState, ev);
+
+      if(ev.polarityFlip)
+         tempPolarityID = rates[i].time;
+      else if(tempPolarityID == 0 && tempState.polState != 0)
+         tempPolarityID = rates[i].time;
    }
 
-   if(barsToProcess > 0)
-      g_lastProcessedBarTime = rates[barsToProcess - 1].time;
+   g_state = tempState;
+   g_currentPolarityID = tempPolarityID;
+   g_lastProcessedBarTime = rates[barsToProcess - 1].time;
+   return true;
 }
 
 //+------------------------------------------------------------------+
@@ -365,17 +455,29 @@ void ManagePendingOrders(const PPA_Events &ev)
    {
       CancelPendingOrdersByType(1); // POL1-A
       CancelPendingOrdersByType(2); // POL1-B
+      ChartDeletePending(1);
+      ChartDeletePending(2);
    }
    if(ev.cancelWaitD2)
    {
       CancelPendingOrdersByType(3); // POL2
+      ChartDeletePending(3);
    }
    if(ev.polarityFlip || !g_state.macroUnlocked)
    {
       CancelAllPendingOrders();
+      ChartDeletePending(1);
+      ChartDeletePending(2);
+      ChartDeletePending(3);
    }
 
-   // 2. Daily Loss check
+   // 2. Check missed entries triggered on closed bar
+   for(int e = 0; e < ev.numEntries; e++)
+   {
+      HandleMissedEntry(ev.entries[e]);
+   }
+
+   // 3. Daily Loss check
    if(IsDailyLossExceeded())
    {
       CancelAllPendingOrders();
@@ -404,7 +506,12 @@ void ManagePendingOrders(const PPA_Events &ev)
       long spread = SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
       if(spread > InpMaxSpreadPoints)
       {
-         PrintFormat("[PPA EA] Spread actuel (%d) dépasse le maximum (%d). Ordres suspendus.", spread, InpMaxSpreadPoints);
+         datetime curBar = iTime(_Symbol, _Period, 0);
+         if(curBar != g_lastSpreadWarnBar)
+         {
+            PrintFormat("[PPA EA] Spread actuel (%d) dépasse le maximum (%d). Ordres suspendus.", spread, InpMaxSpreadPoints);
+            g_lastSpreadWarnBar = curBar;
+         }
          return;
       }
    }
@@ -481,16 +588,21 @@ void HandleArmedSignal(const PPA_ArmedSignal &arm)
             if(type == 2) g_tradedP1B_PolarityID = g_currentPolarityID;
             if(type == 3) g_tradedP2_PolarityID  = g_currentPolarityID;
 
+            ChartDeletePending(type);
             string msg = StringFormat("[PPA EA] Entrée Marché %s %s @ %.5f, SL: %.5f, Lot: %.2f",
                                       (type == 1 ? "POL1-A" : (type == 2 ? "POL1-B" : "POL2")),
                                       (arm.dir == 1 ? "BUY" : "SELL"), (arm.dir == 1 ? ask : bid), slPrice, lotSize);
             Print(msg);
             SendEANotification(msg);
-            ExportSignalEA("ENTRY", TimeCurrent(), type, arm.dir, (arm.dir == 1 ? ask : bid), slPrice, 0.0, 0.0);
          }
          else
          {
-            PrintFormat("[PPA EA] Échec entrée marché: %s, code: %d", m_trade.ResultRetcodeDescription(), m_trade.ResultRetcode());
+            datetime curBar = iTime(_Symbol, _Period, 0);
+            if(curBar != g_lastOrderErrorBar)
+            {
+               PrintFormat("[PPA EA] Échec entrée marché: %s, code: %d", m_trade.ResultRetcodeDescription(), m_trade.ResultRetcode());
+               g_lastOrderErrorBar = curBar;
+            }
          }
       }
       return;
@@ -501,6 +613,7 @@ void HandleArmedSignal(const PPA_ArmedSignal &arm)
    bool res = m_trade.OrderOpen(_Symbol, ordType, lotSize, 0.0, targetPrice, slPrice, 0.0, ORDER_TIME_GTC, 0, expectedComment);
    if(res)
    {
+      ChartDrawPending(type, arm.freezeTime, targetPrice, arm.dir);
       string msg = StringFormat("[PPA EA] Ordre Stop Placé: %s %s @ %.5f, SL: %.5f, Lot: %.2f",
                                 (type == 1 ? "POL1-A" : (type == 2 ? "POL1-B" : "POL2")),
                                 (arm.dir == 1 ? "BUY_STOP" : "SELL_STOP"), targetPrice, slPrice, lotSize);
@@ -509,7 +622,78 @@ void HandleArmedSignal(const PPA_ArmedSignal &arm)
    }
    else
    {
-      PrintFormat("[PPA EA] Échec placement ordre stop: %s, code: %d", m_trade.ResultRetcodeDescription(), m_trade.ResultRetcode());
+      datetime curBar = iTime(_Symbol, _Period, 0);
+      if(curBar != g_lastOrderErrorBar)
+      {
+         PrintFormat("[PPA EA] Échec placement ordre stop: %s, code: %d", m_trade.ResultRetcodeDescription(), m_trade.ResultRetcode());
+         g_lastOrderErrorBar = curBar;
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Handle missed entry triggered on closed bar                      |
+//+------------------------------------------------------------------+
+void HandleMissedEntry(const PPA_TradeEntry &en)
+{
+   int type = en.type;
+   if(type < 1 || type > 3) return;
+
+   if(type == 1 && g_tradedP1A_PolarityID == g_currentPolarityID) return;
+   if(type == 2 && g_tradedP1B_PolarityID == g_currentPolarityID) return;
+   if(type == 3 && g_tradedP2_PolarityID  == g_currentPolarityID) return;
+
+   string expectedComment = StringFormat("PPA %s %lld", (type == 1 ? "POL1A" : (type == 2 ? "POL1B" : "POL2")), (long)g_currentPolarityID);
+
+   for(int p = PositionsTotal() - 1; p >= 0; p--)
+   {
+      if(m_pos.SelectByIndex(p))
+      {
+         if(m_pos.Symbol() == _Symbol && m_pos.Magic() == InpMagicNumber && m_pos.Comment() == expectedComment)
+            return;
+      }
+   }
+
+   for(int o = OrdersTotal() - 1; o >= 0; o--)
+   {
+      if(m_ord.SelectByIndex(o))
+      {
+         if(m_ord.Symbol() == _Symbol && m_ord.Magic() == InpMagicNumber && m_ord.Comment() == expectedComment)
+            return;
+      }
+   }
+
+   double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
+   double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   double curMarket = (en.dir == 1 ? ask : bid);
+   double diffPoints = MathAbs(curMarket - en.entryPrice) / _Point;
+
+   if(diffPoints <= InpMaxSlipPoints)
+   {
+      double lotSize = ComputeLotSize(type, curMarket, en.slPrice);
+      if(lotSize <= 0.0) return;
+
+      bool success = (en.dir == 1) ? m_trade.Buy(lotSize, _Symbol, ask, en.slPrice, 0.0, expectedComment)
+                                   : m_trade.Sell(lotSize, _Symbol, bid, en.slPrice, 0.0, expectedComment);
+      if(success)
+      {
+         if(type == 1) g_tradedP1A_PolarityID = g_currentPolarityID;
+         if(type == 2) g_tradedP1B_PolarityID = g_currentPolarityID;
+         if(type == 3) g_tradedP2_PolarityID  = g_currentPolarityID;
+
+         ChartDeletePending(type);
+         string msg = StringFormat("[PPA EA] Rattrapage Signal %s %s @ %.5f, SL: %.5f, Lot: %.2f",
+                                   (type == 1 ? "POL1-A" : (type == 2 ? "POL1-B" : "POL2")),
+                                   (en.dir == 1 ? "BUY" : "SELL"), curMarket, en.slPrice, lotSize);
+         Print(msg);
+         SendEANotification(msg);
+      }
+   }
+   else
+   {
+      PrintFormat("[PPA EA] Signal manqué (%s %s) : écart de %.1f points supérieur au maximum autorisé (%d).",
+                  (type == 1 ? "POL1-A" : (type == 2 ? "POL1-B" : "POL2")),
+                  (en.dir == 1 ? "BUY" : "SELL"), diffPoints, InpMaxSlipPoints);
    }
 }
 
@@ -685,8 +869,17 @@ bool IsDailyLossExceeded()
    double loss = GetDailyLoss();
    if(loss >= InpMaxDailyLoss)
    {
-      PrintFormat("[PPA EA] Perte journalière max atteinte: %.2f >= %.2f. Trading suspendu.", loss, InpMaxDailyLoss);
-      SendEANotification(StringFormat("[PPA EA] Perte journalière max atteinte: %.2f / %.2f", loss, InpMaxDailyLoss));
+      MqlDateTime dt;
+      TimeToStruct(TimeCurrent(), dt);
+      dt.hour = 0; dt.min = 0; dt.sec = 0;
+      datetime today = StructToTime(dt);
+
+      if(g_lastDailyLossAlertDay != today)
+      {
+         g_lastDailyLossAlertDay = today;
+         PrintFormat("[PPA EA] Perte journalière max atteinte: %.2f >= %.2f. Trading suspendu.", loss, InpMaxDailyLoss);
+         SendEANotification(StringFormat("[PPA EA] Perte journalière max atteinte: %.2f / %.2f", loss, InpMaxDailyLoss));
+      }
       return true;
    }
    return false;
@@ -751,6 +944,7 @@ void CheckOpenPositionsClosures()
          Print(msg);
          SendEANotification(msg);
          ExportSignalEA("EXIT", TimeCurrent(), g_trackedPos[t].type, g_trackedPos[t].dir, 0.0, g_trackedPos[t].slPrice, exitP, rVal);
+         ChartDrawExit(TimeCurrent(), g_trackedPos[t].type, g_trackedPos[t].dir, exitP, rVal);
 
          // Remove from tracked array
          for(int j = t; j < trackedCount - 1; j++)
@@ -799,6 +993,9 @@ void CheckOpenPositionsClosures()
                if(sType == 2) g_tradedP1B_PolarityID = g_currentPolarityID;
                if(sType == 3) g_tradedP2_PolarityID  = g_currentPolarityID;
 
+               ChartDeletePending(sType);
+               ChartDrawEntry(tp.openTime, sType, tp.dir, tp.openPrice, tp.slPrice);
+
                string msg = StringFormat("[PPA EA] Ordre Déclenché -> Position #%lld (%s) %s @ %.5f, SL: %.5f",
                                          ticket, (sType == 1 ? "POL1-A" : (sType == 2 ? "POL1-B" : "POL2")),
                                          (tp.dir == 1 ? "BUY" : "SELL"), tp.openPrice, tp.slPrice);
@@ -818,52 +1015,90 @@ void OnTick()
 {
    CheckOpenPositionsClosures();
 
+   // 1. Rebuild history if not ready
+   if(!g_stateReady)
+   {
+      int totalBars = iBars(_Symbol, _Period);
+      int maxBarsReq = totalBars - 1;
+      if(maxBarsReq <= 0) return;
+
+      bool filterActive = (InpFilterMode == FILTER_ON || (InpFilterMode == FILTER_AUTO && _Period == PERIOD_M1));
+      bool hasHistory   = (totalBars >= InpFilterMA + 10);
+
+      if(BarsCalculated(h_fast) < maxBarsReq || BarsCalculated(h_sig) < maxBarsReq ||
+         BarsCalculated(h_ma1) < maxBarsReq  || BarsCalculated(h_ma2) < maxBarsReq ||
+         BarsCalculated(h_ma3) < maxBarsReq  || BarsCalculated(h_ma4) < maxBarsReq)
+         return;
+
+      if(filterActive && hasHistory)
+      {
+         if(BarsCalculated(h_filt) < maxBarsReq || BarsCalculated(h_mid) < maxBarsReq)
+            return;
+      }
+
+      if(!RebuildHistory())
+         return;
+
+      g_stateReady = true;
+   }
+
    datetime barTimes[];
    ArraySetAsSeries(barTimes, true);
    if(CopyTime(_Symbol, _Period, 0, 2, barTimes) < 2) return;
 
-   datetime currentBarTime = barTimes[0];
-   datetime closedBarTime  = barTimes[1];
+   datetime closedBarTime = barTimes[1];
 
-   if(g_lastProcessedBarTime == 0)
+   if(closedBarTime > g_lastProcessedBarTime)
    {
-      RebuildHistory();
-      g_lastProcessedBarTime = closedBarTime;
-   }
-   else if(closedBarTime > g_lastProcessedBarTime)
-   {
-      // New bar completed! Process the newly closed bar
       int total = iBars(_Symbol, _Period);
       MqlRates rates[];
       ArraySetAsSeries(rates, true);
-      if(CopyRates(_Symbol, _Period, 1, 2, rates) >= 2)
+      if(CopyRates(_Symbol, _Period, 1, 2, rates) != 2) return;
+
+      double mF[], mS[], a1[], a2[], a3[], a4[], mFilt[], mMid[], a4x[];
+      ArraySetAsSeries(mF, true);
+      ArraySetAsSeries(mS, true);
+      ArraySetAsSeries(a1, true);
+      ArraySetAsSeries(a2, true);
+      ArraySetAsSeries(a3, true);
+      ArraySetAsSeries(a4, true);
+      ArraySetAsSeries(mFilt, true);
+      ArraySetAsSeries(mMid, true);
+      ArraySetAsSeries(a4x, true);
+
+      if(CopyBuffer(h_fast, 0, 1, 2, mF) != 2) return;
+      if(CopyBuffer(h_sig,  0, 1, 2, mS) != 2) return;
+      if(CopyBuffer(h_ma1,  0, 1, 2, a1) != 2) return;
+      if(CopyBuffer(h_ma2,  0, 1, 2, a2) != 2) return;
+      if(CopyBuffer(h_ma3,  0, 1, 2, a3) != 2) return;
+      if(CopyBuffer(h_ma4,  0, 1, 2, a4) != 2) return;
+
+      bool hasHistory = (total >= InpFilterMA + 10);
+      bool filtCopied = false;
+      if(hasHistory)
       {
-         double mF[2], mS[2], a1[2], a2[2], a3[2], a4[2], mFilt[2], mMid[2], a4x[1];
-         ArraySetAsSeries(mF, true); ArraySetAsSeries(mS, true);
-         ArraySetAsSeries(a1, true); ArraySetAsSeries(a2, true);
-         ArraySetAsSeries(a3, true); ArraySetAsSeries(a4, true);
-         ArraySetAsSeries(mFilt, true); ArraySetAsSeries(mMid, true);
-
-         CopyBuffer(h_fast, 0, 1, 2, mF);
-         CopyBuffer(h_sig,  0, 1, 2, mS);
-         CopyBuffer(h_ma1,  0, 1, 2, a1);
-         CopyBuffer(h_ma2,  0, 1, 2, a2);
-         CopyBuffer(h_ma3,  0, 1, 2, a3);
-         CopyBuffer(h_ma4,  0, 1, 2, a4);
-
-         bool hasHistory = (total >= InpFilterMA + 10);
-         bool filtCopied = (hasHistory && CopyBuffer(h_filt, 0, 1, 2, mFilt) == 2);
-         bool midCopied  = (hasHistory && CopyBuffer(h_mid,  0, 1, 2, mMid)  == 2);
-         bool slCopied   = (midCopied && CopyBuffer(h_ma4, 0, 1 + InpHybridSlope, 1, a4x) == 1);
-
-         bool filterActive = (InpFilterMode == FILTER_ON || (InpFilterMode == FILTER_AUTO && _Period == PERIOD_M1));
-
-         ProcessBar(rates[0].time, rates[0].open, rates[0].high, rates[0].low, rates[0].close, total - 2,
-                    mF[0], mS[0], a1[0], a2[0], a3[0], a4[0],
-                    (midCopied ? mMid[0] : 0.0), (filtCopied ? mFilt[0] : 0.0), (slCopied ? a4x[0] : 0.0),
-                    a1[1], a2[1], a3[1], a4[1],
-                    filterActive, hasHistory, midCopied, slCopied, true);
+         if(CopyBuffer(h_filt, 0, 1, 2, mFilt) != 2) return;
+         filtCopied = true;
       }
+
+      bool midCopied = false;
+      bool slCopied  = false;
+      if(hasHistory)
+      {
+         if(CopyBuffer(h_mid, 0, 1, 2, mMid) != 2) return;
+         midCopied = true;
+         if(CopyBuffer(h_ma4, 0, 1 + InpHybridSlope, 1, a4x) != 1) return;
+         slCopied = true;
+      }
+
+      bool filterActive = (InpFilterMode == FILTER_ON || (InpFilterMode == FILTER_AUTO && _Period == PERIOD_M1));
+
+      ProcessBar(rates[0].time, rates[0].open, rates[0].high, rates[0].low, rates[0].close, total - 2,
+                 mF[0], mS[0], a1[0], a2[0], a3[0], a4[0],
+                 (midCopied ? mMid[0] : 0.0), (filtCopied ? mFilt[0] : 0.0), (slCopied ? a4x[0] : 0.0),
+                 a1[1], a2[1], a3[1], a4[1],
+                 filterActive, hasHistory, midCopied, slCopied, true);
+
       g_lastProcessedBarTime = closedBarTime;
    }
 
@@ -878,6 +1113,12 @@ void UpdateHUD()
    if(!InpShowPanel)
    {
       Comment("");
+      return;
+   }
+
+   if(!g_stateReady)
+   {
+      Comment("=== Paolo Polarity Alignment EA ===\nInitialisation de l'historique…");
       return;
    }
 
@@ -928,6 +1169,79 @@ void UpdateHUD()
    );
 
    Comment(panel);
+}
+
+//+------------------------------------------------------------------+
+//| Chart Drawing Functions                                          |
+//+------------------------------------------------------------------+
+void ChartDrawEntry(datetime t, int type, int dir, double price, double slPrice)
+{
+   if(!InpShowOnChart) return;
+   string sType = (type == 1 ? "POL1A" : (type == 2 ? "POL1B" : "POL2"));
+   string arrName = OBJ_PREFIX + "E_" + sType + "_" + IntegerToString((long)t);
+   string slName  = OBJ_PREFIX + "SL_" + sType + "_" + IntegerToString((long)t);
+
+   color clr = (dir == 1 ? clrLimeGreen : clrCrimson);
+   int code  = (dir == 1 ? 233 : 234);
+
+   if(ObjectCreate(0, arrName, OBJ_ARROW, 0, t, price))
+   {
+      ObjectSetInteger(0, arrName, OBJPROP_ARROWCODE, code);
+      ObjectSetInteger(0, arrName, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, arrName, OBJPROP_WIDTH, 2);
+      ObjectSetInteger(0, arrName, OBJPROP_HIDDEN, true);
+   }
+
+   if(ObjectCreate(0, slName, OBJ_TREND, 0, t, slPrice, TimeCurrent() + PeriodSeconds()*5, slPrice))
+   {
+      ObjectSetInteger(0, slName, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, slName, OBJPROP_STYLE, STYLE_SOLID);
+      ObjectSetInteger(0, slName, OBJPROP_WIDTH, 2);
+      ObjectSetInteger(0, slName, OBJPROP_RAY_RIGHT, true);
+      ObjectSetInteger(0, slName, OBJPROP_HIDDEN, true);
+   }
+}
+
+void ChartDrawExit(datetime t, int type, int dir, double exitPrice, double rVal)
+{
+   if(!InpShowOnChart) return;
+   string sType = (type == 1 ? "POL1A" : (type == 2 ? "POL1B" : "POL2"));
+   string arrName = OBJ_PREFIX + "X_" + sType + "_" + IntegerToString((long)t);
+
+   color clr = (rVal >= 0.0 ? clrDodgerBlue : clrRed);
+   if(ObjectCreate(0, arrName, OBJ_ARROW, 0, t, exitPrice))
+   {
+      ObjectSetInteger(0, arrName, OBJPROP_ARROWCODE, 251);
+      ObjectSetInteger(0, arrName, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, arrName, OBJPROP_WIDTH, 2);
+      ObjectSetString(0,  arrName, OBJPROP_TOOLTIP, StringFormat("%s Sortie %+.1fR", sType, rVal));
+      ObjectSetInteger(0, arrName, OBJPROP_HIDDEN, true);
+   }
+}
+
+void ChartDrawPending(int type, datetime t, double price, int dir)
+{
+   if(!InpShowOnChart) return;
+   string sType = (type == 1 ? "POL1A" : (type == 2 ? "POL1B" : "POL2"));
+   string lName = OBJ_PREFIX + "PEND_" + sType;
+
+   color clr = (dir == 1 ? clrDodgerBlue : clrOrangeRed);
+   ObjectDelete(0, lName);
+   if(ObjectCreate(0, lName, OBJ_TREND, 0, t, price, TimeCurrent() + PeriodSeconds()*10, price))
+   {
+      ObjectSetInteger(0, lName, OBJPROP_COLOR, clr);
+      ObjectSetInteger(0, lName, OBJPROP_STYLE, STYLE_DOT);
+      ObjectSetInteger(0, lName, OBJPROP_WIDTH, 1);
+      ObjectSetInteger(0, lName, OBJPROP_RAY_RIGHT, true);
+      ObjectSetInteger(0, lName, OBJPROP_HIDDEN, true);
+   }
+}
+
+void ChartDeletePending(int type)
+{
+   if(!InpShowOnChart) return;
+   string sType = (type == 1 ? "POL1A" : (type == 2 ? "POL1B" : "POL2"));
+   ObjectDelete(0, OBJ_PREFIX + "PEND_" + sType);
 }
 
 //+------------------------------------------------------------------+
