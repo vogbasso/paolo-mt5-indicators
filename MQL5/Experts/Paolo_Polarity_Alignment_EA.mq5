@@ -123,6 +123,7 @@ void     CheckOpenPositionsClosures();
 void     ManagePendingOrders(const PPA_Events &ev);
 void     HandleArmedSignal(const PPA_ArmedSignal &arm);
 void     HandleMissedEntry(const PPA_TradeEntry &en);
+int      CountEAPositions();
 void     CancelPendingOrdersByType(int subType);
 void     CancelAllPendingOrders();
 void     ClosePositionsOnPolarity();
@@ -479,16 +480,7 @@ void ManagePendingOrders(const PPA_Events &ev)
    }
 
    // 3. Max open trades limit
-   int openCount = 0;
-   for(int p = PositionsTotal() - 1; p >= 0; p--)
-   {
-      if(m_pos.SelectByIndex(p))
-      {
-         if(m_pos.Symbol() == _Symbol && m_pos.Magic() == InpMagicNumber)
-            openCount++;
-      }
-   }
-   if(openCount >= InpMaxOpenTrades)
+   if(CountEAPositions() >= InpMaxOpenTrades)
    {
       CancelAllPendingOrders();
       return;
@@ -514,6 +506,12 @@ void ManagePendingOrders(const PPA_Events &ev)
    for(int e = 0; e < ev.numEntries; e++)
    {
       HandleMissedEntry(ev.entries[e]);
+   }
+
+   if(CountEAPositions() >= InpMaxOpenTrades)
+   {
+      CancelAllPendingOrders();
+      return;
    }
 
    // 6. Place or update armed pending orders
@@ -695,6 +693,23 @@ void HandleMissedEntry(const PPA_TradeEntry &en)
                   (type == 1 ? "POL1-A" : (type == 2 ? "POL1-B" : "POL2")),
                   (en.dir == 1 ? "BUY" : "SELL"), diffPoints, InpMaxSlipPoints);
    }
+}
+
+//+------------------------------------------------------------------+
+//| Count active EA positions                                        |
+//+------------------------------------------------------------------+
+int CountEAPositions()
+{
+   int count = 0;
+   for(int p = PositionsTotal() - 1; p >= 0; p--)
+   {
+      if(m_pos.SelectByIndex(p))
+      {
+         if(m_pos.Symbol() == _Symbol && m_pos.Magic() == InpMagicNumber)
+            count++;
+      }
+   }
+   return count;
 }
 
 //+------------------------------------------------------------------+
