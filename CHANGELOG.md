@@ -1,5 +1,12 @@
 # Changelog
 
+## Paolo Polarity + Alignment : regroupement des alertes par type et canaux
+- Regroupement des réglages d'alertes dans une section unique avec interrupteurs individuels : `InpAlertMacro`, `InpAlertPolarity`, `InpAlertPOL1`, `InpAlertPOL2`, `InpAlertALI`, `InpAlertPerfect`, `InpAlertPerfectPB`.
+- Sélection indépendante des canaux d'alerte : pop-up sonore PC (`InpAlertPopup`) et notification push mobile (`InpEnablePush`).
+- Introduction de `SendPaoloAlert` pour centraliser l'envoi vers les canaux actifs.
+- Rendu bilingue (FR/EN) des notifications d'entrées et sorties POL1, POL2 et ALI.
+- Mise à jour de la documentation dans `docs/Paolo_Polarity_Alignment.md`.
+
 ## Paolo LiveStream Profit HUD 1.30 : ajout au dépôt, score par position, rafraîchissement par timer
 - Ajout de l'indicateur `Paolo_LiveStream_ProfitHUD.mq5` au dépôt.
 - Optimisation des performances : rafraîchissement pris en charge uniquement par le timer (1 seconde), `OnCalculate` allégé.

@@ -80,7 +80,25 @@ Monitors the full hierarchy of moving averages: MA80 / MA320 / MA1280 / MA5120 /
 * **Tracking & Pullback (Alert 2)**: keeps track of the extreme reached during the impulse; when MA20 crosses back over MA80, an alert broadcasts the breakout level.
 * **Breakout (Alert 3)**: triggered when the price breaks the extreme level, giving the MA320 level as reference stop and MA80 crossing MA1280 as exit.
 * **Episode end**: the episode ends silently when MA80 crosses MA1280 against the direction of the alignment.
-* Controlled by `InpAlertPerfect` and `InpAlertPerfectPB` (independent of `InpAlerts`, mobile notifications via `InpEnablePush`).
+* Controlled by `InpAlertPerfect` and `InpAlertPerfectPB` (dispatched via `SendPaoloAlert`).
+
+### 🔔 Alert Settings (Section 5)
+
+All alert options are grouped in Section 5 with dedicated switches per signal type and delivery channel:
+
+| Parameter | Type | Default | Role |
+|---|:---:|:---:|---|
+| `InpAlertMacro` | `bool` | `false` | Long-term macro trend unlock alert (first MA1280 / MA5120 crossover after lock) |
+| `InpAlertPolarity` | `bool` | `false` | Short-term polarity reversal alert |
+| `InpAlertPOL1` | `bool` | `false` | POL1-A & POL1-B entries and exits (SL or polarity change) |
+| `InpAlertPOL2` | `bool` | `false` | POL2 confirmation entries and exits |
+| `InpAlertALI` | `bool` | `false` | Alignment (ALI) system entries and exits (if `InpShowAliSignals = true`) |
+| `InpAlertPerfect` | `bool` | `true` | Episode start alert for perfect 80→81920 alignment |
+| `InpAlertPerfectPB` | `bool` | `true` | MA20/MA80 pullback notification & breakout alerts |
+| `InpAlertPopup` | `bool` | `true` | Delivery channel: on-screen PC pop-up and sound alert |
+| `InpEnablePush` | `bool` | `false` | Delivery channel: mobile smartphone push notification |
+
+> **📱 Mobile push notifications**: To receive alerts on your smartphone, enable `InpEnablePush = true` and configure your **MetaQuotes ID** in MetaTrader 5: **Tools → Options → Notifications** (*Outils → Options → Notifications*).
 
 ### ⚙️ Main inputs
 
@@ -95,7 +113,6 @@ Monitors the full hierarchy of moving averages: MA80 / MA320 / MA1280 / MA5120 /
 | `InpMinSLPercent` | 0.15 | Minimum stop distance (% of price) |
 | `InpShowUnlockMark` | true | Unlock marker |
 | `InpShowAliRibbon` / `InpShowAliSignals` | true / false | Alignment ribbon / ALI trades |
-| `InpAlerts`, `InpEnablePush` | false | Pop-up and mobile alerts (closed bar): unlock, polarity change, POL1-A / POL1-B / POL2 entries and exits |
 
 ### 💼 Investor mode (buys only)
 
@@ -188,7 +205,25 @@ Surveille la hiérarchie complète des moyennes mobiles : MM80 / MM320 / MM1280 
 * **Suivi & Pullback (Alerte 2)** : suit l'extrême atteint par l'impulsion ; dès que la MM20 croise la MM80, une alerte est émise avec le niveau de cassure attendu.
 * **Breakout (Alerte 3)** : déclenchée à la cassure de l'extrême, avec le niveau de la MM320 comme stop de référence et la sortie sur croisement 80/1280.
 * **Fin d'épisode** : clôture silencieuse dès que la MM80 croise la MM1280 contre l'alignement.
-* Paramétrable via `InpAlertPerfect` et `InpAlertPerfectPB` (indépendantes de `InpAlerts`, notifications mobiles via `InpEnablePush`).
+* Paramétrable via `InpAlertPerfect` et `InpAlertPerfectPB` (diffusées via `SendPaoloAlert`).
+
+### 🔔 Réglages des Alertes (Section 5)
+
+Tous les paramètres d'alerte sont désormais centralisés dans le groupe 5 avec un interrupteur distinct par type d'événement et par canal de diffusion :
+
+| Paramètre | Type | Défaut | Rôle |
+|---|:---:|:---:|---|
+| `InpAlertMacro` | `bool` | `false` | Alerte déverrouillage tendance longue (premier croisement MM1280/MM5120 après verrou) |
+| `InpAlertPolarity` | `bool` | `false` | Alerte changement de polarité courte |
+| `InpAlertPOL1` | `bool` | `false` | Signaux d'entrée et sorties POL1-A & POL1-B (SL ou changement de polarité) |
+| `InpAlertPOL2` | `bool` | `false` | Signaux d'entrée et sorties POL2 |
+| `InpAlertALI` | `bool` | `false` | Signaux d'entrée et sorties du système d'alignement (si `InpShowAliSignals = true`) |
+| `InpAlertPerfect` | `bool` | `true` | Alerte début d'épisode d'alignement parfait 80→81920 |
+| `InpAlertPerfectPB` | `bool` | `true` | Alerte pullback MM20/MM80 & signal de breakout |
+| `InpAlertPopup` | `bool` | `true` | Canal de diffusion : pop-up écran & sonnerie sur le PC |
+| `InpEnablePush` | `bool` | `false` | Canal de diffusion : notification push sur smartphone |
+
+> **📱 Pour le téléphone** : Activer `InpEnablePush` et renseigner votre **MetaQuotes ID** dans le terminal MT5 via le menu **Outils → Options → Notifications**.
 
 ### ⚙️ Paramètres principaux
 
@@ -203,7 +238,6 @@ Surveille la hiérarchie complète des moyennes mobiles : MM80 / MM320 / MM1280 
 | `InpMinSLPercent` | 0,15 | Distance minimale du stop (% du prix) |
 | `InpShowUnlockMark` | true | Marqueur de déverrouillage |
 | `InpShowAliRibbon` / `InpShowAliSignals` | true / false | Ruban d'alignement / trades ALI |
-| `InpAlerts`, `InpEnablePush` | false | Alertes pop-up et mobiles (bougie clôturée) : déverrouillage, changement de polarité, entrées et sorties POL1-A / POL1-B / POL2 |
 
 ### 💼 Mode investisseur (achats seulement)
 

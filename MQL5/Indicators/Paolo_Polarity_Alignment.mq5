@@ -121,12 +121,15 @@ input bool               InpShowStatusLines     = true;         // [✔] Affiche
 input int                InpStatusFontSize      = 9;            // Taille police de l'état / Status font size
 
 input group "=== 5. Alertes / Alerts ==="
-input bool               InpAlerts              = false;        // [✔] Alertes sonores & pop-up / Sound & pop-up alerts
-input bool               InpEnablePush          = false;        // Notifications push mobiles / Mobile push notifications
-
-input group "=== 5b. Alerte Alignement parfait / Perfect alignment alert ==="
-input bool               InpAlertPerfect        = true;         // [✔] Alerte alignement parfait 80→81920 / Perfect alignment alert
-input bool               InpAlertPerfectPB      = true;         // [✔] Alerte pullback 20/80 + breakout / Pullback & breakout alerts
+input bool               InpAlertMacro          = false;        // [ ] Déverrouillage tendance longue (MACRO) / Macro unlock
+input bool               InpAlertPolarity       = false;        // [ ] Changement de polarité / Polarity change
+input bool               InpAlertPOL1           = false;        // [ ] POL1-A/B : signaux et sorties / POL1 signals & exits
+input bool               InpAlertPOL2           = false;        // [ ] POL2 : signaux et sorties / POL2 signals & exits
+input bool               InpAlertALI            = false;        // [ ] ALI : signaux et sorties (si InpShowAliSignals) / ALI signals & exits
+input bool               InpAlertPerfect        = true;         // [✔] Alignement parfait 80→81920 / Perfect alignment
+input bool               InpAlertPerfectPB      = true;         // [✔] Pullback 20/80 + breakout (alignement parfait) / Pullback & breakout
+input bool               InpAlertPopup          = true;         // [✔] Canal : pop-up & son sur le PC / Channel: PC pop-up & sound
+input bool               InpEnablePush          = false;        // [ ] Canal : notification push téléphone / Channel: mobile push
 
 input group "=== 6. Debug & Export ==="
 input bool               InpDebugExport         = false;        // [ ] Exporter signaux dans PPA_signals.csv / Export signals
@@ -176,6 +179,15 @@ void InitLanguage()
       string lang = TerminalInfoString(TERMINAL_LANGUAGE);
       isFrench = (StringFind(lang, "French") >= 0 || StringFind(lang, "Français") >= 0 || StringFind(lang, "french") >= 0);
    }
+}
+
+//+------------------------------------------------------------------+
+//| Alert Dispatcher Helper                                          |
+//+------------------------------------------------------------------+
+void SendPaoloAlert(const string msg)
+{
+   if(InpAlertPopup) Alert(msg);
+   if(InpEnablePush) SendNotification(msg);
 }
 
 //+------------------------------------------------------------------+
@@ -296,8 +308,7 @@ void PerfectStep(int i, double v20, double v80, double v320, double v1280, doubl
       {
          string msg = isFrench ? StringFormat("[ALIGNEMENT PARFAIT] 80→81920 %s [%s] [%s]", (g_perfDir == 1 ? "ACHAT" : "VENTE"), _Symbol, tfStr)
                                : StringFormat("[PERFECT ALIGNMENT] 80→81920 %s [%s] [%s]", (g_perfDir == 1 ? "BUY" : "SELL"), _Symbol, tfStr);
-         Alert(msg);
-         if(InpEnablePush) SendNotification(msg);
+         SendPaoloAlert(msg);
       }
    }
    // Fin d'épisode : MM80 croise MM1280 contre l'alignement
@@ -336,8 +347,7 @@ void PerfectStep(int i, double v20, double v80, double v320, double v1280, doubl
                                      : StringFormat("[PULLBACK 20/80] %s – breakout level : %s [%s] [%s]",
                                                     (g_perfDir == 1 ? "BUY" : "SELL"),
                                                     DoubleToString(g_pbExt, _Digits), _Symbol, tfStr);
-               Alert(msg);
-               if(InpEnablePush) SendNotification(msg);
+               SendPaoloAlert(msg);
             }
          }
       }
@@ -370,8 +380,7 @@ void PerfectStep(int i, double v20, double v80, double v320, double v1280, doubl
                                                     DoubleToString(g_pbExt, _Digits),
                                                     DoubleToString(stopSL, _Digits),
                                                     _Symbol, tfStr);
-               Alert(msg);
-               if(InpEnablePush) SendNotification(msg);
+               SendPaoloAlert(msg);
             }
 
             g_pbActive = false;
@@ -1281,7 +1290,8 @@ int OnCalculate(const int rates_total,
    // ==============================================================
    // ALERTES SUR BARRE CLÔTURÉE
    // ==============================================================
-   if(InpAlerts && rates_total > 2 && prev_calculated > 0)
+   bool anyStandardAlert = (InpAlertMacro || InpAlertPolarity || InpAlertPOL1 || InpAlertPOL2 || InpAlertALI);
+   if(anyStandardAlert && rates_total > 2 && prev_calculated > 0)
    {
       int lastClosedBar = rates_total - 2;
       datetime barTime  = time[lastClosedBar];
@@ -1293,78 +1303,83 @@ int OnCalculate(const int rates_total,
          string tfStr = EnumToString(_Period);
 
          // 1. Déverrouillage de la Tendance Longue
-         if(stClosed.unlockTrigger != 0)
+         if(InpAlertMacro && stClosed.unlockTrigger != 0)
          {
             string alertMsg = isFrench ? StringFormat("[MACRO] Tendance Longue Déverrouillée -> %s", (stClosed.unlockTrigger==1?"ACHAT":"VENTE"))
                                        : StringFormat("[MACRO] Macro Trend Unlocked -> %s", (stClosed.unlockTrigger==1?"BUY":"SELL"));
             string fullAlert = StringFormat("%s [%s] [%s]", alertMsg, _Symbol, tfStr);
-            Alert(fullAlert);
-            if(InpEnablePush) SendNotification(fullAlert);
+            SendPaoloAlert(fullAlert);
          }
 
          // 2. Changement de Polarité
-         if(stClosed.polState != stPrior.polState && stPrior.polState != 0)
+         if(InpAlertPolarity && stClosed.polState != stPrior.polState && stPrior.polState != 0)
          {
             string alertMsg = isFrench ? StringFormat("[POL] Inversion de Polarité -> %s", (stClosed.polState==1?"Acheteuse":"Vendeuse"))
                                        : StringFormat("[POL] Polarity Reversal -> %s", (stClosed.polState==1?"Bullish":"Bearish"));
             string fullAlert = StringFormat("%s [%s] [%s]", alertMsg, _Symbol, tfStr);
-            Alert(fullAlert);
-            if(InpEnablePush) SendNotification(fullAlert);
+            SendPaoloAlert(fullAlert);
          }
 
          // 3. POL1 (POL1-A / POL1-B) Sorties & Entrées
-         string p1Name = (stClosed.tradeE1.subType == 1) ? "POL1-A" : "POL1-B";
-         if(stClosed.tradeE1.exitReason != 0)
+         if(InpAlertPOL1)
          {
-            string alertMsg = "";
-            if(stClosed.tradeE1.exitReason == 1)
-               alertMsg = StringFormat("[%s] Stop -1.0R sur %s [%s]", p1Name, _Symbol, tfStr);
-            else if(stClosed.tradeE1.exitReason == 2)
-               alertMsg = StringFormat("[%s] Sortie %+.1fR sur %s [%s]", p1Name, stClosed.tradeE1.exitR, _Symbol, tfStr);
-
-            if(alertMsg != "")
+            string p1Name = (stClosed.tradeE1.subType == 1) ? "POL1-A" : "POL1-B";
+            if(stClosed.tradeE1.exitReason != 0)
             {
-               Alert(alertMsg);
-               if(InpEnablePush) SendNotification(alertMsg);
+               string alertMsg = "";
+               if(stClosed.tradeE1.exitReason == 1)
+                  alertMsg = isFrench ? StringFormat("[%s] Stop -1.0R sur %s [%s]", p1Name, _Symbol, tfStr)
+                                      : StringFormat("[%s] Stop -1.0R on %s [%s]", p1Name, _Symbol, tfStr);
+               else if(stClosed.tradeE1.exitReason == 2)
+                  alertMsg = isFrench ? StringFormat("[%s] Sortie %+.1fR sur %s [%s]", p1Name, stClosed.tradeE1.exitR, _Symbol, tfStr)
+                                      : StringFormat("[%s] Exit %+.1fR on %s [%s]", p1Name, stClosed.tradeE1.exitR, _Symbol, tfStr);
+
+               if(alertMsg != "")
+                  SendPaoloAlert(alertMsg);
             }
-         }
-         if(stClosed.tradeE1.active && (!stPrior.tradeE1.active || stClosed.tradeE1.entryTime != stPrior.tradeE1.entryTime))
-         {
-            string alertMsg = StringFormat("[%s] Signal %s %s | SL: %s [%s] [%s]", p1Name, (stClosed.tradeE1.tradeDir==1?"ACHAT":"VENTE"), DoubleToString(stClosed.tradeE1.entryPrice, _Digits), DoubleToString(stClosed.tradeE1.slPrice, _Digits), _Symbol, tfStr);
-            Alert(alertMsg);
-            if(InpEnablePush) SendNotification(alertMsg);
+            if(stClosed.tradeE1.active && (!stPrior.tradeE1.active || stClosed.tradeE1.entryTime != stPrior.tradeE1.entryTime))
+            {
+               string dirStr = isFrench ? (stClosed.tradeE1.tradeDir==1 ? "Signal ACHAT" : "Signal VENTE")
+                                        : (stClosed.tradeE1.tradeDir==1 ? "BUY Signal" : "SELL Signal");
+               string alertMsg = StringFormat("[%s] %s %s | SL: %s [%s] [%s]", p1Name, dirStr, DoubleToString(stClosed.tradeE1.entryPrice, _Digits), DoubleToString(stClosed.tradeE1.slPrice, _Digits), _Symbol, tfStr);
+               SendPaoloAlert(alertMsg);
+            }
          }
 
          // 4. POL2 Sorties & Entrées
-         if(stClosed.tradeD2.exitReason != 0)
+         if(InpAlertPOL2)
          {
-            string alertMsg = "";
-            if(stClosed.tradeD2.exitReason == 1)
-               alertMsg = StringFormat("[POL2] Stop -1.0R sur %s [%s]", _Symbol, tfStr);
-            else if(stClosed.tradeD2.exitReason == 2)
-               alertMsg = StringFormat("[POL2] Sortie %+.1fR sur %s [%s]", stClosed.tradeD2.exitR, _Symbol, tfStr);
-
-            if(alertMsg != "")
+            if(stClosed.tradeD2.exitReason != 0)
             {
-               Alert(alertMsg);
-               if(InpEnablePush) SendNotification(alertMsg);
+               string alertMsg = "";
+               if(stClosed.tradeD2.exitReason == 1)
+                  alertMsg = isFrench ? StringFormat("[POL2] Stop -1.0R sur %s [%s]", _Symbol, tfStr)
+                                      : StringFormat("[POL2] Stop -1.0R on %s [%s]", _Symbol, tfStr);
+               else if(stClosed.tradeD2.exitReason == 2)
+                  alertMsg = isFrench ? StringFormat("[POL2] Sortie %+.1fR sur %s [%s]", stClosed.tradeD2.exitR, _Symbol, tfStr)
+                                      : StringFormat("[POL2] Exit %+.1fR on %s [%s]", stClosed.tradeD2.exitR, _Symbol, tfStr);
+
+               if(alertMsg != "")
+                  SendPaoloAlert(alertMsg);
             }
-         }
-         if(stClosed.tradeD2.active && (!stPrior.tradeD2.active || stClosed.tradeD2.entryTime != stPrior.tradeD2.entryTime))
-         {
-            string alertMsg = StringFormat("[POL2] Signal %s %s | SL: %s [%s] [%s]", (stClosed.tradeD2.tradeDir==1?"ACHAT":"VENTE"), DoubleToString(stClosed.tradeD2.entryPrice, _Digits), DoubleToString(stClosed.tradeD2.slPrice, _Digits), _Symbol, tfStr);
-            Alert(alertMsg);
-            if(InpEnablePush) SendNotification(alertMsg);
+            if(stClosed.tradeD2.active && (!stPrior.tradeD2.active || stClosed.tradeD2.entryTime != stPrior.tradeD2.entryTime))
+            {
+               string dirStr = isFrench ? (stClosed.tradeD2.tradeDir==1 ? "Signal ACHAT" : "Signal VENTE")
+                                        : (stClosed.tradeD2.tradeDir==1 ? "BUY Signal" : "SELL Signal");
+               string alertMsg = StringFormat("[POL2] %s %s | SL: %s [%s] [%s]", dirStr, DoubleToString(stClosed.tradeD2.entryPrice, _Digits), DoubleToString(stClosed.tradeD2.slPrice, _Digits), _Symbol, tfStr);
+               SendPaoloAlert(alertMsg);
+            }
          }
 
          // 5. ALI Sorties & Entrées
-         if(InpShowAliSignals)
+         if(InpAlertALI && InpShowAliSignals)
          {
             if(stClosed.tradeALI.exitReason != 0)
             {
                string alertMsg = "";
                if(stClosed.tradeALI.exitReason == 1)
-                  alertMsg = StringFormat("[ALI] Stop -1.0R sur %s [%s]", _Symbol, tfStr);
+                  alertMsg = isFrench ? StringFormat("[ALI] Stop -1.0R sur %s [%s]", _Symbol, tfStr)
+                                      : StringFormat("[ALI] Stop -1.0R on %s [%s]", _Symbol, tfStr);
                else if(stClosed.tradeALI.exitReason == 3)
                   alertMsg = isFrench ? StringFormat("[ALI] Sortie ruban orange (pullback profond) %+.1fR sur %s [%s]", stClosed.tradeALI.exitR, _Symbol, tfStr)
                                       : StringFormat("[ALI] Exit orange ribbon (deep pullback) %+.1fR on %s [%s]", stClosed.tradeALI.exitR, _Symbol, tfStr);
@@ -1373,16 +1388,14 @@ int OnCalculate(const int rates_total,
                                       : StringFormat("[ALI] Exit orange ribbon (1280-5120 cross) %+.1fR on %s [%s]", stClosed.tradeALI.exitR, _Symbol, tfStr);
 
                if(alertMsg != "")
-               {
-                  Alert(alertMsg);
-                  if(InpEnablePush) SendNotification(alertMsg);
-               }
+                  SendPaoloAlert(alertMsg);
             }
             if(stClosed.tradeALI.active && (!stPrior.tradeALI.active || stClosed.tradeALI.entryTime != stPrior.tradeALI.entryTime))
             {
-               string alertMsg = StringFormat("[ALI] Signal %s %s | SL: %s [%s] [%s]", (stClosed.tradeALI.tradeDir==1?"ACHAT":"VENTE"), DoubleToString(stClosed.tradeALI.entryPrice, _Digits), DoubleToString(stClosed.tradeALI.slPrice, _Digits), _Symbol, tfStr);
-               Alert(alertMsg);
-               if(InpEnablePush) SendNotification(alertMsg);
+               string dirStr = isFrench ? (stClosed.tradeALI.tradeDir==1 ? "Signal ACHAT" : "Signal VENTE")
+                                        : (stClosed.tradeALI.tradeDir==1 ? "BUY Signal" : "SELL Signal");
+               string alertMsg = StringFormat("[ALI] %s %s | SL: %s [%s] [%s]", dirStr, DoubleToString(stClosed.tradeALI.entryPrice, _Digits), DoubleToString(stClosed.tradeALI.slPrice, _Digits), _Symbol, tfStr);
+               SendPaoloAlert(alertMsg);
             }
          }
 
