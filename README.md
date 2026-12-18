@@ -63,6 +63,7 @@ Le système le plus complet et le plus performant de la suite : un seul indicate
 | **Paolo BBW Compression** | Bollinger Band Width (%) on a long period with a lookback compression floor to spot extreme volatility squeezes. | [Read Docs](docs/Paolo_BBW_Compression.md) · [Study](docs/backtests/Backtest_Paolo_BBW_Compression.md) | Quantitative Core |
 | **Paolo RVOL Curve** | Relative volume curve (tick volume / 21-bar average) with progression / exhaustion colors and live HUD. | [Read Docs](docs/Paolo_RVOL_Curve.md) · [Study](docs/backtests/Backtest_Paolo_RVOL_Curve.md) | Quantitative Core |
 | **Paolo Cloud Traversal** | Binary trend ribbon (MA20 vs 1280 / 5120 cloud) with one trade per trend, far-cloud stop, TP1 1:1, TP2 1:3 and final exit on cloud re-crossing. | [Read Docs](docs/Paolo_Cloud_Traversal.md) · [Backtest](docs/backtests/Backtest_Paolo_Cloud_Traversal.md) | Quantitative Core |
+| **Paolo LiveStream Profit HUD** | Clean streaming overlay HUD displaying live floating P&L, daily realized profit, win/loss score and winrate with balance privacy. | [Read Docs](docs/Paolo_LiveStream_ProfitHUD.md) | Quantitative Core |
 
 
 ## 🤖 Expert Advisors (EAs)

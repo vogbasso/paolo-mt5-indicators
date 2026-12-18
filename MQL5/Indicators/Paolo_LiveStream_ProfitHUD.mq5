@@ -1,10 +1,11 @@
 //+------------------------------------------------------------------+
-//|                                 Paolo_LiveStream_ProfitHUD.mq5   |
-//|                                  Copyright 2026, Algo Trading    |
-//|                                             https://www.mql5.com |
+//|                               Paolo_LiveStream_ProfitHUD.mq5     |
+//|                   Copyright 2026, Vogel Sessien Paolo BASSO     |
+//|                     https://www.mql5.com/en/users/vogelpaolo     |
 //+------------------------------------------------------------------+
-#property copyright "Algo Trading"
-#property link      "https://www.mql5.com"
+// Le 'jour' (profit du jour, score) commence à minuit heure du serveur du broker.
+#property copyright "Vogel Sessien Paolo BASSO"
+#property link      "https://www.mql5.com/en/users/vogelpaolo"
 #property version   "1.30"
 #property indicator_chart_window
 #property indicator_buffers 0
@@ -98,6 +99,10 @@ void GetTodayStats(double &outProfit, int &outWins, int &outLosses)
    if(!HistorySelect(startOfDay, now))
       return;
 
+   ulong  posIds[];
+   double posNets[];
+   int count = 0;
+
    int deals = HistoryDealsTotal();
    for(int i = 0; i < deals; i++)
    {
@@ -107,17 +112,46 @@ void GetTodayStats(double &outProfit, int &outWins, int &outLosses)
          long entry = HistoryDealGetInteger(ticket, DEAL_ENTRY);
          if(entry == DEAL_ENTRY_OUT || entry == DEAL_ENTRY_INOUT)
          {
+            ulong posId = (ulong)HistoryDealGetInteger(ticket, DEAL_POSITION_ID);
             double p = HistoryDealGetDouble(ticket, DEAL_PROFIT);
             double c = HistoryDealGetDouble(ticket, DEAL_COMMISSION);
             double s = HistoryDealGetDouble(ticket, DEAL_SWAP);
             double f = HistoryDealGetDouble(ticket, DEAL_FEE);
             double net = p + c + s + f;
 
-            outProfit += net;
-            if(net > 0) outWins++;
-            else if(net < 0) outLosses++;
+            int foundIdx = -1;
+            for(int j = 0; j < count; j++)
+            {
+               if(posIds[j] == posId)
+               {
+                  foundIdx = j;
+                  break;
+               }
+            }
+
+            if(foundIdx >= 0)
+            {
+               posNets[foundIdx] += net;
+            }
+            else
+            {
+               ArrayResize(posIds, count + 1);
+               ArrayResize(posNets, count + 1);
+               posIds[count] = posId;
+               posNets[count] = net;
+               count++;
+            }
          }
       }
+   }
+
+   for(int k = 0; k < count; k++)
+   {
+      outProfit += posNets[k];
+      if(posNets[k] > 0.0)
+         outWins++;
+      else if(posNets[k] < 0.0)
+         outLosses++;
    }
 }
 
@@ -291,7 +325,6 @@ int OnCalculate(const int rates_total,
                 const long &volume[],
                 const int &spread[])
 {
-   UpdateDashboard();
    return rates_total;
 }
 //+------------------------------------------------------------------+

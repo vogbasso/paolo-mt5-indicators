@@ -1,5 +1,11 @@
 # Changelog
 
+## Paolo LiveStream Profit HUD 1.30 : ajout au dépôt, score par position, rafraîchissement par timer
+- Ajout de l'indicateur `Paolo_LiveStream_ProfitHUD.mq5` au dépôt.
+- Optimisation des performances : rafraîchissement pris en charge uniquement par le timer (1 seconde), `OnCalculate` allégé.
+- Calcul du score (Wins/Losses) consolidé par position (`DEAL_POSITION_ID`) et non par deal de sortie unitaire.
+- Ajout de la documentation complète bilingue (`docs/Paolo_LiveStream_ProfitHUD.md`) et référencement dans le `README.md`.
+
 ## 1.10 — 2026-12-18
 - Ajout des alertes d'alignement parfait 80→81920 dans `Paolo_Polarity_Alignment.mq5` (`InpAlertPerfect` et `InpAlertPerfectPB`, indépendantes de `InpAlerts`).
 - Suivi d'épisode d'alignement parfait complet avec détection de pullback 20/80 et alerte de breakout (avec rappel du stop MM320 et sortie 80 croise 1280).
