@@ -9,6 +9,8 @@
 
 ## 🇬🇧 English
 
+> **📦 Architecture note**: The calculation engine of this system is modularized in `MQL5/Include/Paolo/PolarityAlignmentEngine.mqh`. The indicator requires this include file to compile.
+
 `Paolo_Polarity_Alignment` displays a complete trend-following system built on moving averages:
 
 1. **Macro trend lock**: decides whether trading is allowed, and in which direction (MA5120 vs MA81920, unlocked by the first MA1280 / MA5120 crossover).
@@ -105,6 +107,8 @@ For an investor who only buys (stocks, Bitcoin, long-term gold accounts):
 ---
 
 ## 🇫🇷 Français
+
+> **📦 Note d'architecture** : Le moteur de calcul de ce système est modarisé dans `MQL5/Include/Paolo/PolarityAlignmentEngine.mqh`. L'indicateur nécessite ce fichier include pour compiler.
 
 `Paolo_Polarity_Alignment` affiche un système complet de suivi de tendance basé sur les moyennes mobiles :
 

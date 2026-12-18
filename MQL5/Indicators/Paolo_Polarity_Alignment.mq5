@@ -53,6 +53,8 @@
 #property indicator_style6  STYLE_SOLID
 #property indicator_width6  2
 
+#include <Paolo/PolarityAlignmentEngine.mqh>
+
 //+------------------------------------------------------------------+
 //| Enums                                                            |
 //+------------------------------------------------------------------+
@@ -61,20 +63,6 @@ enum ENUM_APP_LANG
    LANG_AUTO = 0, // Auto (Terminal Language)
    LANG_EN   = 1, // English
    LANG_FR   = 2  // Français
-};
-
-enum ENUM_FILTER_MODE
-{
-   FILTER_AUTO = 0, // Auto (M1 uniquement / M1 only)
-   FILTER_ON   = 1, // Toujours actif / Always on
-   FILTER_OFF  = 2  // Désactivé / Disabled
-};
-
-enum ENUM_TRADE_DIR
-{
-   DIR_BOTH      = 0, // Les 2 sens / Both
-   DIR_BUY_ONLY  = 1, // Achat uniquement / Buy only
-   DIR_SELL_ONLY = 2  // Vente uniquement / Sell only
 };
 
 //+------------------------------------------------------------------+
@@ -136,6 +124,9 @@ input group "=== 5. Alertes / Alerts ==="
 input bool               InpAlerts              = false;        // [✔] Alertes sonores & pop-up / Sound & pop-up alerts
 input bool               InpEnablePush          = false;        // Notifications push mobiles / Mobile push notifications
 
+input group "=== 6. Debug & Export ==="
+input bool               InpDebugExport         = false;        // [ ] Exporter signaux dans PPA_signals.csv / Export signals
+
 //+------------------------------------------------------------------+
 //| Indicator Buffers                                                |
 //+------------------------------------------------------------------+
@@ -161,61 +152,8 @@ datetime lastAlertTime = 0;
 string   objPrefix = "";
 static bool g_warnedHistory = false;
 
-// State Structures
-struct VirtualTrade
-{
-   bool     active;
-   datetime entryTime;
-   double   entryPrice;
-   double   slPrice;
-   double   initialRisk;
-   int      tradeDir;   // +1 Buy, -1 Sell
-   int      subType;    // 1=POL1-A, 2=POL1-B, 3=POL2, 4=ALI
-   int      exitReason; // 0=None, 1=SL, 2=PolChange, 3=RibbonDeep, 4=RibbonCross
-   double   exitR;
-};
-
-struct PolSetup
-{
-   double   extPrice;
-   double   freezeLevel;
-   datetime freezeTime;
-   int      nbEntrees;
-};
-
-struct FullState
-{
-   // Macro Lock State
-   int           macroTrend;      // +1 Bullish (MA5120 > MA81920), -1 Bearish, 0 Unknown
-   bool          macroUnlocked;   // true when MA1280 crosses MA5120 in macro trend direction
-   int           unlockTrigger;   // +1 Bull unlocked on this bar, -1 Bear unlocked, 0 none
-
-   // 1. Polarity State
-   int           polState;        // +1 Bullish, -1 Bearish, 0 Initial
-   double        curExt;          // Highest high (Bull) or Lowest low (Bear)
-   double        prevExt;         // Inherited SL from prior regime extreme
-   
-   // D2 Flags
-   bool          d2_vu;
-   bool          d2_profond;      // MA80 alone under MA1280 (for buy)
-   bool          d2_realigne;     // Strict alignment regained
-   
-   PolSetup      setupE1;
-   PolSetup      setupD2;
-   
-   VirtualTrade  tradeE1;
-   VirtualTrade  tradeD2;
-
-   // 2. Alignment State
-   int           aliRibbonState;  // +1 Green, -1 Red, 0 Orange
-   int           aliArmState;     // 0 None, +1 Armed Buy, -1 Armed Sell
-   double        aliExtPrice;
-   double        aliFreezeLevel;
-   datetime      aliFreezeTime;
-   VirtualTrade  tradeALI;
-};
-
 FullState g_stateHistory[];
+int       g_debugFileHandle = INVALID_HANDLE;
 
 //+------------------------------------------------------------------+
 void InitLanguage()
@@ -472,7 +410,7 @@ int OnInit()
 
    IndicatorSetInteger(INDICATOR_LEVELS, 0);
 
-   string shortName = StringFormat("Paolo Polarity + Alignment (%d/%d/%d/%d)", InpMA1, InpMA2, InpMA3, InpMA4);
+   string shortName = StringFormat("Paolo Polarity + Alignment (moteur %s)", PPA_ENGINE_VERSION);
    IndicatorSetString(INDICATOR_SHORTNAME, shortName);
 
    PlotIndexSetString(0, PLOT_LABEL, isFrench ? "Ruban Polarité (1.1-1.5)" : "Polarity Ribbon (1.1-1.5)");
@@ -504,8 +442,33 @@ int OnInit()
 }
 
 //+------------------------------------------------------------------+
+void ExportSignal(const string action, datetime t, int type, int dir, double entryP, double slP, double exitP, double rVal)
+{
+   if(!InpDebugExport) return;
+   if(g_debugFileHandle == INVALID_HANDLE)
+   {
+      g_debugFileHandle = FileOpen("PPA_signals.csv", FILE_WRITE|FILE_CSV|FILE_ANSI, ',');
+      if(g_debugFileHandle != INVALID_HANDLE)
+         FileWrite(g_debugFileHandle, "Time", "Action", "Type", "Direction", "EntryPrice", "SLPrice", "ExitPrice", "R");
+   }
+   if(g_debugFileHandle != INVALID_HANDLE)
+   {
+      string sType = (type == 1 ? "POL1-A" : (type == 2 ? "POL1-B" : (type == 3 ? "POL2" : "ALI")));
+      string sDir  = (dir == 1 ? "BUY" : "SELL");
+      FileWrite(g_debugFileHandle, TimeToString(t, TIME_DATE|TIME_MINUTES), action, sType, sDir,
+                DoubleToString(entryP, _Digits), DoubleToString(slP, _Digits),
+                DoubleToString(exitP, _Digits), DoubleToString(rVal, 2));
+      FileFlush(g_debugFileHandle);
+   }
+}
+
 void OnDeinit(const int reason)
 {
+   if(g_debugFileHandle != INVALID_HANDLE)
+   {
+      FileClose(g_debugFileHandle);
+      g_debugFileHandle = INVALID_HANDLE;
+   }
    IndicatorRelease(h_fast);
    IndicatorRelease(h_sig);
    IndicatorRelease(h_ma1);
@@ -620,6 +583,27 @@ int OnCalculate(const int rates_total,
    if(ArraySize(g_stateHistory) < rates_total)
       ArrayResize(g_stateHistory, rates_total + 500);
 
+   PPA_Params params;
+   params.fast           = InpFast;
+   params.signal         = InpSignal;
+   params.ma1            = InpMA1;
+   params.ma2            = InpMA2;
+   params.ma3            = InpMA3;
+   params.ma4            = InpMA4;
+   params.filterMA       = InpFilterMA;
+   params.cloudMA        = InpCloudMA;
+   params.hybridSlope    = InpHybridSlope;
+   params.showPOL        = InpShowPOL;
+   params.directionPOL   = InpDirectionPOL;
+   params.filterMode     = InpFilterMode;
+   params.enablePOL1A    = InpEnablePOL1A;
+   params.enablePOL1B    = InpEnablePOL1B;
+   params.enablePOL2     = InpEnablePOL2;
+   params.minSLPercent   = InpMinSLPercent;
+   params.showAliRibbon  = InpShowAliRibbon;
+   params.showAliSignals = InpShowAliSignals;
+   params.directionALI   = InpDirectionALI;
+
    bool lastMacroUnlocked = false;
    int  lastMacroTrend = 0;
 
@@ -669,477 +653,102 @@ int OnCalculate(const int rates_total,
       }
 
       int k = i - base_idx;
-      double cOpen  = open[i];
-      double cHigh  = high[i];
-      double cLow   = low[i];
-      double cClose = close[i];
       double curATR = atr[k];
       if(curATR <= 0.0) curATR = _Point * 10;
 
-      double maFastVal = mF[k];
-      double maSigVal  = mS[k];
-      double val1      = a1[k];
-      double val2      = a2[k];
-      double val3      = a3[k];
-      double val4      = a4[k];
-      double fV        = (filtCopied && ArraySize(mFilt) > k) ? mFilt[k] : 0.0;
-
       int k_prev = (i > 0) ? (i - 1 - base_idx) : 0;
       if(k_prev < 0) k_prev = 0;
-      double val1_p = a1[k_prev];
-      double val2_p = a2[k_prev];
-      double val3_p = a3[k_prev];
-      double val4_p = a4[k_prev];
 
-      // Retrieve state from prior closed bar
-      FullState st = (i > 0) ? g_stateHistory[i - 1] : g_stateHistory[0];
-      st.tradeE1.exitReason = 0;
-      st.tradeD2.exitReason = 0;
-      st.tradeALI.exitReason = 0;
-      st.unlockTrigger = 0;
+      // Prepare PPA_Bar
+      PPA_Bar b;
+      b.time             = cTime;
+      b.open             = open[i];
+      b.high             = high[i];
+      b.low              = low[i];
+      b.close            = close[i];
+      b.barIndex         = i;
+      b.maFast           = mF[k];
+      b.maSig            = mS[k];
+      b.ma1              = a1[k];
+      b.ma2              = a2[k];
+      b.ma3              = a3[k];
+      b.ma4              = a4[k];
+      b.maCloud          = (midCopied && ArraySize(mMid) > k) ? mMid[k] : 0.0;
+      b.maFilt           = (filtCopied && ArraySize(mFilt) > k) ? mFilt[k] : 0.0;
+      int kx             = i - base_x;
+      b.ma4SlopePrior    = (midCopied && kx - InpHybridSlope >= 0 && ArraySize(a4x) > kx - InpHybridSlope) ? a4x[kx - InpHybridSlope] : 0.0;
+      b.ma1_p            = a1[k_prev];
+      b.ma2_p            = a2[k_prev];
+      b.ma3_p            = a3[k_prev];
+      b.ma4_p            = a4[k_prev];
+      b.filterActive     = filterActive;
+      b.hasEnoughHistory = hasEnoughHistory;
+      b.cloudCopied      = midCopied;
+      b.slopeCopied      = (midCopied && kx - InpHybridSlope >= 0);
 
-      // ==============================================================
-      // 0. VERROU DE TENDANCE LONGUE (MA5120 vs MA81920 + MA1280/5120)
-      // ==============================================================
-      int curMacro = 0;
-      bool hasFiltVal = (filterActive && hasEnoughHistory && fV > 0.0 && fV != EMPTY_VALUE && i >= InpFilterMA - 1);
-      if(hasFiltVal)
+      // Pre-check open trade SL update prior to step
+      FullState stPrior = (i > 0) ? g_stateHistory[i - 1] : g_stateHistory[0];
+      if(stPrior.tradeE1.active && cTime > stPrior.tradeE1.entryTime)
       {
-         if(val4 > fV)      curMacro = 1;
-         else if(val4 < fV) curMacro = -1;
+         color cPol1 = (stPrior.tradeE1.tradeDir == 1) ? ((stPrior.tradeE1.subType == 1) ? InpColorPol1ABuy : InpColorPol1BBuy)
+                                                       : ((stPrior.tradeE1.subType == 1) ? InpColorPol1ASell : InpColorPol1BSell);
+         DrawHLineSegment("P1_SL_" + IntegerToString((long)stPrior.tradeE1.entryTime), stPrior.tradeE1.entryTime, cTime, stPrior.tradeE1.slPrice, cPol1, STYLE_SOLID, 2, "SL POL1");
+      }
+      if(stPrior.tradeD2.active && cTime > stPrior.tradeD2.entryTime)
+      {
+         color cPol2 = (stPrior.tradeD2.tradeDir == 1) ? InpColorPol2Buy : InpColorPol2Sell;
+         DrawHLineSegment("P2_SL_" + IntegerToString((long)stPrior.tradeD2.entryTime), stPrior.tradeD2.entryTime, cTime, stPrior.tradeD2.slPrice, cPol2, STYLE_SOLID, 2, "SL POL2");
+      }
+      if(stPrior.tradeALI.active && cTime > stPrior.tradeALI.entryTime)
+      {
+         color cAli = (stPrior.tradeALI.tradeDir == 1) ? InpColorAliBuy : InpColorAliSell;
+         DrawHLineSegment("AL_SL_" + IntegerToString((long)stPrior.tradeALI.entryTime), stPrior.tradeALI.entryTime, cTime, stPrior.tradeALI.slPrice, cAli, STYLE_SOLID, 2, "SL ALI");
       }
 
-      if(filterActive)
+      FullState st = stPrior;
+      PPA_Events ev;
+      PPA_Step(params, b, st, ev);
+
+      // -------------------------------------------------------------
+      // Graphical rendering of Buffers & Objects from st & ev
+      // -------------------------------------------------------------
+      // Macro unlock marker & vline
+      if(ev.macroUnlockDir != 0)
       {
-         if(!hasEnoughHistory)
+         BufferUnlock[i] = 0.45;
+         if(InpPriceVLine)
          {
-            st.macroTrend    = 0;
-            st.macroUnlocked = false;
-         }
-         else
-         {
-            // Nouveau cycle de tendance longue -> VERROUILLAGE
-            if(curMacro != 0 && curMacro != st.macroTrend)
-            {
-               st.macroTrend    = curMacro;
-               st.macroUnlocked = false;
-            }
-
-            // Condition de déverrouillage : 1er croisement MA1280 sur MA5120 dans le sens de la tendance longue
-            if(st.macroTrend != 0 && !st.macroUnlocked)
-            {
-               if(st.macroTrend == 1 && val3 > val4 && val3_p <= val4_p)
-               {
-                  st.macroUnlocked = true;
-                  st.unlockTrigger = 1;
-                  BufferUnlock[i]  = 0.45;
-                  if(InpPriceVLine)
-                  {
-                     DrawPriceVLine("MACRO_V_" + IntegerToString((long)cTime), cTime, InpColorUnlock);
-                     DrawCustomText("MACRO_TXT_" + IntegerToString((long)cTime), cTime, cHigh + curATR, isFrench ? "Déverrouillage achat" : "Unlock buy", InpColorUnlock, ANCHOR_LOWER);
-                  }
-               }
-               else if(st.macroTrend == -1 && val3 < val4 && val3_p >= val4_p)
-               {
-                  st.macroUnlocked = true;
-                  st.unlockTrigger = -1;
-                  BufferUnlock[i]  = 0.45;
-                  if(InpPriceVLine)
-                  {
-                     DrawPriceVLine("MACRO_V_" + IntegerToString((long)cTime), cTime, InpColorUnlock);
-                     DrawCustomText("MACRO_TXT_" + IntegerToString((long)cTime), cTime, cLow - curATR, isFrench ? "Déverrouillage vente" : "Unlock sell", InpColorUnlock, ANCHOR_UPPER);
-                  }
-               }
-            }
+            DrawPriceVLine("MACRO_V_" + IntegerToString((long)cTime), cTime, InpColorUnlock);
+            string uTxt = (ev.macroUnlockDir == 1) ? (isFrench ? "Déverrouillage achat" : "Unlock buy")
+                                                   : (isFrench ? "Déverrouillage vente" : "Unlock sell");
+            double uP   = (ev.macroUnlockDir == 1) ? (b.high + curATR) : (b.low - curATR);
+            ENUM_ANCHOR_POINT uAnch = (ev.macroUnlockDir == 1) ? ANCHOR_LOWER : ANCHOR_UPPER;
+            DrawCustomText("MACRO_TXT_" + IntegerToString((long)cTime), cTime, uP, uTxt, InpColorUnlock, uAnch);
          }
       }
-      else
-      {
-         // Filtre désactivé : autoriser les deux sens, pas de verrou
-         st.macroTrend    = (val4 > fV) ? 1 : -1;
-         st.macroUnlocked = true;
-      }
 
-      // Ruban Verrou Macro (0.0 -> 0.4) : gris = verrouillé ou filtre off ; vert = acheteur déverrouillé ; rouge = vendeur déverrouillé
+      // Macro lock ribbon (0.0 -> 0.4)
       BufferLockLow[i]  = 0.0;
       BufferLockHigh[i] = 0.4;
       if(!filterActive)
-         BufferLockColor[i] = 2; // Gris foncé (filtre désactivé)
+         BufferLockColor[i] = 2;
       else if(!st.macroUnlocked)
-         BufferLockColor[i] = 2; // Gris (verrouillé)
+         BufferLockColor[i] = 2;
       else
-         BufferLockColor[i] = (st.macroTrend == 1) ? 0 : 1; // Vert si achat, Rouge si vente
+         BufferLockColor[i] = (st.macroTrend == 1) ? 0 : 1;
 
-      // Règle du cloud 20480/81920
-      bool inCloud = false;
-      bool passCloud = true;
-      if(filterActive && hasFiltVal && midCopied && i >= InpCloudMA - 1)
-      {
-         double mid = mMid[k];
-         int kx = i - base_x;
-         if(mid > 0.0 && mid != EMPTY_VALUE && kx - InpHybridSlope >= 0)
-         {
-            double cLo = MathMin(mid, fV), cHi = MathMax(mid, fV);
-            inCloud = (val4 > cLo && val4 < cHi);
-            if(inCloud)
-            {
-               double slope = a4x[kx] - a4x[kx - InpHybridSlope];
-               if(st.macroTrend == 1)
-                  passCloud = (cClose > val4 && val3 > val4 && slope > 0.0);
-               else if(st.macroTrend == -1)
-                  passCloud = (cClose < val4 && val3 < val4 && slope < 0.0);
-            }
-         }
-      }
-
-      // ==============================================================
-      // 1. SYSTÈME POLARITÉ (3 MOYENNES : MA2, MA3, MA4)
-      // ==============================================================
-      double polTop = MathMax(val2, MathMax(val3, val4));
-      double polBot = MathMin(val2, MathMin(val3, val4));
-
-      int prevPol = st.polState;
-      if(maSigVal > polTop)       st.polState = 1;  // Bullish Polarity
-      else if(maSigVal < polBot)  st.polState = -1; // Bearish Polarity
-
-      // Polarity Flip Trigger
-      if(prevPol == 0 && st.polState != 0)
-      {
-         st.curExt = (st.polState == 1) ? cHigh : cLow;
-         st.prevExt = 0.0; // No trade until first complete flip
-         st.d2_vu = false; st.d2_profond = false; st.d2_realigne = false;
-         ZeroMemory(st.setupE1); ZeroMemory(st.setupD2);
-      }
-      else if(st.polState != prevPol && prevPol != 0)
-      {
-         // Close open polarity trades on flip
-         datetime exitT = cTime;
-         if(st.tradeE1.active)
-         {
-            color cPol1 = (st.tradeE1.tradeDir == 1) ? ((st.tradeE1.subType == 1) ? InpColorPol1ABuy : InpColorPol1BBuy)
-                                                     : ((st.tradeE1.subType == 1) ? InpColorPol1ASell : InpColorPol1BSell);
-            DrawHLineSegment("P1_SL_" + IntegerToString((long)st.tradeE1.entryTime), st.tradeE1.entryTime, exitT, st.tradeE1.slPrice, cPol1, STYLE_SOLID, 2, "SL POL1");
-            double rRes = (cClose - st.tradeE1.entryPrice) * (double)st.tradeE1.tradeDir / st.tradeE1.initialRisk;
-            string sign = (rRes > 0.0) ? "+" : "";
-            string lbl = (st.tradeE1.subType == 1) ? "POL1-A" : "POL1-B";
-            DrawSignal("P1_X_" + IntegerToString((long)exitT), exitT, cClose, 251, clrDarkOrange, StringFormat("%s %s%.1fR", lbl, sign, rRes), (st.tradeE1.tradeDir == 1), curATR);
-            st.tradeE1.active = false;
-            st.tradeE1.exitReason = 2; // Polarity change
-            st.tradeE1.exitR = rRes;
-            objChanged = true;
-         }
-         if(st.tradeD2.active)
-         {
-            color cPol2 = (st.tradeD2.tradeDir == 1) ? InpColorPol2Buy : InpColorPol2Sell;
-            DrawHLineSegment("P2_SL_" + IntegerToString((long)st.tradeD2.entryTime), st.tradeD2.entryTime, exitT, st.tradeD2.slPrice, cPol2, STYLE_SOLID, 2, "SL POL2");
-            double rRes = (cClose - st.tradeD2.entryPrice) * (double)st.tradeD2.tradeDir / st.tradeD2.initialRisk;
-            string sign = (rRes > 0.0) ? "+" : "";
-            DrawSignal("P2_X_" + IntegerToString((long)exitT), exitT, cClose, 251, clrDarkOrange, StringFormat("POL2 %s%.1fR", sign, rRes), (st.tradeD2.tradeDir == 1), curATR);
-            st.tradeD2.active = false;
-            st.tradeD2.exitReason = 2; // Polarity change
-            st.tradeD2.exitR = rRes;
-            objChanged = true;
-         }
-
-         st.prevExt = st.curExt; // Inherited fixed stop loss
-         st.curExt  = (st.polState == 1) ? cHigh : cLow;
-
-         // Reset setups & flags
-         ZeroMemory(st.setupE1);
-         ZeroMemory(st.setupD2);
-         st.setupE1.extPrice = (st.polState == 1) ? cHigh : cLow;
-         st.setupD2.extPrice = (st.polState == 1) ? cHigh : cLow;
-         st.d2_vu = false; st.d2_profond = false; st.d2_realigne = false;
-      }
-      else
-      {
-         if(st.polState == 1)      st.curExt = MathMax(st.curExt, cHigh);
-         else if(st.polState == -1) st.curExt = MathMin(st.curExt, cLow);
-      }
-
-      // Display Polarity Ribbon (1.1 -> 1.5)
+      // Polarity ribbon (1.1 -> 1.5)
       BufferPolLow[i]  = 1.1;
       BufferPolHigh[i] = 1.5;
       BufferPolColor[i] = (st.polState == 1) ? 1 : (st.polState == -1 ? 0 : 2);
 
-      // Verrou et direction macro
-      bool polFilterOK = true;
-      if(filterActive)
-      {
-         if(!hasEnoughHistory) polFilterOK = false;
-         else polFilterOK = st.macroUnlocked && (st.macroTrend == st.polState) && passCloud;
-      }
-
-      // D2 Flags Tracking : MA80 repasse sous MA1280 seule (sans condition sur MA320)
-      bool strictAlign = (st.polState == 1) ? (val1 > val2 && val2 > val3 && val3 > val4)
-                                           : (val1 < val2 && val2 < val3 && val3 < val4);
-      bool deepPullback = (st.polState == 1) ? (val1 < val3)
-                                             : (val1 > val3);
-
-      if(strictAlign && !st.d2_profond) st.d2_vu = true;
-      if(st.d2_vu && deepPullback)      { st.d2_profond = true; st.d2_realigne = false; }
-      if(st.d2_profond && strictAlign)  st.d2_realigne = true;
-
-      // Check SL Hits (E1 & D2)
-      if(st.tradeE1.active && cTime > st.tradeE1.entryTime)
-      {
-         color cPol1 = (st.tradeE1.tradeDir == 1) ? ((st.tradeE1.subType == 1) ? InpColorPol1ABuy : InpColorPol1BBuy)
-                                                  : ((st.tradeE1.subType == 1) ? InpColorPol1ASell : InpColorPol1BSell);
-         string slTag = "P1_SL_" + IntegerToString((long)st.tradeE1.entryTime);
-         DrawHLineSegment(slTag, st.tradeE1.entryTime, cTime, st.tradeE1.slPrice, cPol1, STYLE_SOLID, 2, "SL POL1");
-
-         bool slHit = (st.tradeE1.tradeDir == 1) ? (cLow <= st.tradeE1.slPrice) : (cHigh >= st.tradeE1.slPrice);
-         if(slHit)
-         {
-            double exitP = (st.tradeE1.tradeDir == 1) ? MathMin(cOpen, st.tradeE1.slPrice) : MathMax(cOpen, st.tradeE1.slPrice);
-            string lbl = (st.tradeE1.subType == 1) ? "POL1-A" : "POL1-B";
-            DrawSignal("P1_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrRed, lbl + " Stop -1.0R", (st.tradeE1.tradeDir == 1), curATR);
-            st.tradeE1.active = false;
-            st.tradeE1.exitReason = 1; // SL Hit
-            st.tradeE1.exitR = -1.0;
-            objChanged = true;
-         }
-      }
-
-      if(st.tradeD2.active && cTime > st.tradeD2.entryTime)
-      {
-         color cPol2 = (st.tradeD2.tradeDir == 1) ? InpColorPol2Buy : InpColorPol2Sell; // Point 5
-         string slTag = "P2_SL_" + IntegerToString((long)st.tradeD2.entryTime);
-         DrawHLineSegment(slTag, st.tradeD2.entryTime, cTime, st.tradeD2.slPrice, cPol2, STYLE_SOLID, 2, "SL POL2");
-
-         bool slHit = (st.tradeD2.tradeDir == 1) ? (cLow <= st.tradeD2.slPrice) : (cHigh >= st.tradeD2.slPrice);
-         if(slHit)
-         {
-            double exitP = (st.tradeD2.tradeDir == 1) ? MathMin(cOpen, st.tradeD2.slPrice) : MathMax(cOpen, st.tradeD2.slPrice);
-            DrawSignal("P2_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrRed, "POL2 Stop -1.0R", (st.tradeD2.tradeDir == 1), curATR);
-            st.tradeD2.active = false;
-            st.tradeD2.exitReason = 1; // Point 4: SL Hit
-            st.tradeD2.exitR = -1.0;
-            objChanged = true;
-         }
-      }
-
-      // Mechanics for E1 and D2
-      bool au_dessus = (st.polState == 1) ? (maFastVal > polTop && maSigVal > polTop)
-                                          : (maFastVal < polBot && maSigVal < polBot);
-
-      // --- Process E1 Pullback & Entry ---
-      if(!au_dessus)
-      {
-         st.setupE1.freezeLevel = 0.0;
-         st.setupE1.extPrice    = (st.polState == 1) ? cHigh : cLow;
-         DeleteHLineSegment("P1_LVL_WAIT");
-      }
-      else
-      {
-         if(st.polState == 1)
-         {
-            if(maFastVal > maSigVal && st.setupE1.freezeLevel == 0.0) st.setupE1.extPrice = MathMax(st.setupE1.extPrice, cHigh);
-            else if(maFastVal <= maSigVal && st.setupE1.freezeLevel == 0.0) { st.setupE1.freezeLevel = st.setupE1.extPrice; st.setupE1.freezeTime = cTime; }
-         }
-         else
-         {
-            if(maFastVal < maSigVal && st.setupE1.freezeLevel == 0.0) st.setupE1.extPrice = (st.setupE1.extPrice == 0.0) ? cLow : MathMin(st.setupE1.extPrice, cLow);
-            else if(maFastVal >= maSigVal && st.setupE1.freezeLevel == 0.0) { st.setupE1.freezeLevel = st.setupE1.extPrice; st.setupE1.freezeTime = cTime; }
-         }
-
-         // E1 Entry Trigger (POL1-A / POL1-B)
-         if(InpShowPOL && st.setupE1.freezeLevel > 0.0 && !st.tradeE1.active && st.setupE1.nbEntrees < 1 && polFilterOK && st.prevExt > 0.0)
-         {
-            // Déterminer POL1-A ou POL1-B
-            int pol1Type = 0; // 1 = POL1-A, 2 = POL1-B
-            if(filterActive && hasFiltVal)
-            {
-               if(st.polState == 1)
-               {
-                  if(val3 > val4 && val4 > fV)       pol1Type = 1; // POL1-A
-                  else if(val4 > val3 && val3 > fV)  pol1Type = 2; // POL1-B
-               }
-               else if(st.polState == -1)
-               {
-                  if(val3 < val4 && val4 < fV)       pol1Type = 1; // POL1-A
-                  else if(val4 < val3 && val3 < fV)  pol1Type = 2; // POL1-B
-               }
-            }
-            else
-            {
-               // Filtre inactif ou 81920 indisponible : comparaison 1280 vs 5120
-               if(st.polState == 1)
-                  pol1Type = (val3 > val4) ? 1 : 2;
-               else if(st.polState == -1)
-                  pol1Type = (val3 < val4) ? 1 : 2;
-            }
-
-            bool typeEnabled = (pol1Type == 1 && InpEnablePOL1A) || (pol1Type == 2 && InpEnablePOL1B);
-            bool dirAllowed  = (InpDirectionPOL == DIR_BOTH) || (InpDirectionPOL == DIR_BUY_ONLY && st.polState == 1) || (InpDirectionPOL == DIR_SELL_ONLY && st.polState == -1);
-
-            if(pol1Type > 0 && typeEnabled && dirAllowed)
-            {
-               double stopSL = st.prevExt;
-               bool trigger = (st.polState == 1) ? (cHigh > st.setupE1.freezeLevel) : (cLow < st.setupE1.freezeLevel);
-
-               if(trigger)
-               {
-                  double entryP = (st.polState == 1) ? MathMax(cOpen, st.setupE1.freezeLevel) : MathMin(cOpen, st.setupE1.freezeLevel);
-                  double slDist = MathAbs(entryP - stopSL);
-
-                  if(slDist > 0 && (slDist / entryP) >= (InpMinSLPercent / 100.0) && ((st.polState == 1 && stopSL < entryP) || (st.polState == -1 && stopSL > entryP)))
-                  {
-                     st.tradeE1.active      = true;
-                     st.tradeE1.tradeDir    = st.polState;
-                     st.tradeE1.subType     = pol1Type;
-                     st.tradeE1.entryTime   = cTime;
-                     st.tradeE1.entryPrice  = entryP;
-                     st.tradeE1.slPrice     = stopSL;
-                     st.tradeE1.initialRisk = slDist;
-                     st.setupE1.nbEntrees++;
-
-                     color cPol;
-                     if(pol1Type == 1)
-                        cPol = (st.polState == 1) ? InpColorPol1ABuy : InpColorPol1ASell;
-                     else
-                        cPol = (st.polState == 1) ? InpColorPol1BBuy : InpColorPol1BSell;
-
-                     string polName = (pol1Type == 1) ? "POL1-A" : "POL1-B";
-                     int aCode  = (st.polState == 1) ? (pol1Type == 1 ? 233 : 241) : (pol1Type == 1 ? 234 : 242);
-                     double markP = (st.polState == 1) ? (cLow - InpPriceMarkOffsetATR * curATR) : (cHigh + InpPriceMarkOffsetATR * curATR);
-                     DrawSignal("P1_E_" + IntegerToString((long)cTime), cTime, markP, aCode, cPol, polName + (st.polState==1?" Achat ":" Vente ") + DoubleToString(entryP, _Digits), (st.polState == 1), curATR);
-
-                     string slTag = "P1_SL_" + IntegerToString((long)cTime);
-                     DrawHLineSegment(slTag, cTime, cTime, stopSL, cPol, STYLE_SOLID, 2, "SL " + polName);
-                     DrawCustomText("P1_SL_TXT_" + IntegerToString((long)cTime), cTime, stopSL, polName + " SL " + DoubleToString(stopSL, _Digits), cPol, (st.polState==1?ANCHOR_LEFT_LOWER:ANCHOR_LEFT_UPPER));
-
-                     DeleteHLineSegment("P1_LVL_WAIT");
-                     objChanged = true;
-                  }
-                  else
-                  {
-                     double markP = (st.polState == 1) ? (cLow - InpPriceMarkOffsetATR * curATR) : (cHigh + InpPriceMarkOffsetATR * curATR);
-                     DrawSignal("P1_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, "POL1 Ignoré", (st.polState == 1), curATR);
-                     DeleteHLineSegment("P1_LVL_WAIT");
-                     objChanged = true;
-                  }
-                  st.setupE1.freezeLevel = 0.0;
-                  st.setupE1.extPrice    = (st.polState == 1) ? cHigh : cLow;
-               }
-               else
-               {
-                  color cPol = (pol1Type == 1) ? ((st.polState == 1) ? InpColorPol1ABuy : InpColorPol1ASell)
-                                               : ((st.polState == 1) ? InpColorPol1BBuy : InpColorPol1BSell);
-                  string polName = (pol1Type == 1) ? "POL1-A" : "POL1-B";
-                  DrawHLineSegment("P1_LVL_WAIT", st.setupE1.freezeTime, cTime, st.setupE1.freezeLevel, cPol, STYLE_DOT, 1, polName + " Entrée si cassure: " + DoubleToString(st.setupE1.freezeLevel, _Digits));
-               }
-            }
-         }
-      }
-
-      // --- Process D2 Pullback & Entry ---
-      if(!au_dessus)
-      {
-         st.setupD2.freezeLevel = 0.0;
-         st.setupD2.extPrice    = (st.polState == 1) ? cHigh : cLow;
-         DeleteHLineSegment("P2_LVL_WAIT");
-      }
-      else
-      {
-         if(st.polState == 1)
-         {
-            if(maFastVal > maSigVal && st.setupD2.freezeLevel == 0.0) st.setupD2.extPrice = MathMax(st.setupD2.extPrice, cHigh);
-            else if(maFastVal <= maSigVal && st.setupD2.freezeLevel == 0.0) { st.setupD2.freezeLevel = st.setupD2.extPrice; st.setupD2.freezeTime = cTime; }
-         }
-         else
-         {
-            if(maFastVal < maSigVal && st.setupD2.freezeLevel == 0.0) st.setupD2.extPrice = (st.setupD2.extPrice == 0.0) ? cLow : MathMin(st.setupD2.extPrice, cLow);
-            else if(maFastVal >= maSigVal && st.setupD2.freezeLevel == 0.0) { st.setupD2.freezeLevel = st.setupD2.extPrice; st.setupD2.freezeTime = cTime; }
-         }
-
-         // Un seul POL2 par cycle de polarité
-         if(InpShowPOL && InpEnablePOL2 && st.setupD2.freezeLevel > 0.0 && !st.tradeD2.active && st.setupD2.nbEntrees < 1 && polFilterOK && st.d2_profond && st.d2_realigne)
-         {
-            bool dirAllowed = (InpDirectionPOL == DIR_BOTH) || (InpDirectionPOL == DIR_BUY_ONLY && st.polState == 1) || (InpDirectionPOL == DIR_SELL_ONLY && st.polState == -1);
-            if(dirAllowed)
-            {
-               double stopSL = (val3 + val4) / 2.0; // Milieu MA1280 + MA5120
-               bool trigger = (st.polState == 1) ? (cHigh > st.setupD2.freezeLevel) : (cLow < st.setupD2.freezeLevel);
-
-               if(trigger)
-               {
-                  double entryP = (st.polState == 1) ? MathMax(cOpen, st.setupD2.freezeLevel) : MathMin(cOpen, st.setupD2.freezeLevel);
-                  double slDist = MathAbs(entryP - stopSL);
-
-                  if(slDist > 0 && (slDist / entryP) >= (InpMinSLPercent / 100.0) && ((st.polState == 1 && stopSL < entryP) || (st.polState == -1 && stopSL > entryP)))
-                  {
-                     st.tradeD2.active      = true;
-                     st.tradeD2.tradeDir    = st.polState;
-                     st.tradeD2.subType     = 3; // POL2
-                     st.tradeD2.entryTime   = cTime;
-                     st.tradeD2.entryPrice  = entryP;
-                     st.tradeD2.slPrice     = stopSL;
-                     st.tradeD2.initialRisk = slDist;
-                     st.setupD2.nbEntrees++;
-
-                     st.d2_profond  = false;
-                     st.d2_realigne = false;
-
-                     color cPol2 = (st.polState == 1) ? InpColorPol2Buy : InpColorPol2Sell;
-                     int aCode   = 221; // Diamond marker
-                     double markP = (st.polState == 1) ? (cLow - InpPriceMarkOffsetATR * curATR) : (cHigh + InpPriceMarkOffsetATR * curATR);
-                     DrawSignal("P2_E_" + IntegerToString((long)cTime), cTime, markP, aCode, cPol2, "POL2 " + (st.polState==1?"Achat ":"Vente ") + DoubleToString(entryP, _Digits), (st.polState == 1), curATR);
-
-                     string slTag = "P2_SL_" + IntegerToString((long)cTime);
-                     DrawHLineSegment(slTag, cTime, cTime, stopSL, cPol2, STYLE_SOLID, 2, "SL POL2");
-                     DrawCustomText("P2_SL_TXT_" + IntegerToString((long)cTime), cTime, stopSL, "POL2 SL " + DoubleToString(stopSL, _Digits), cPol2, (st.polState==1?ANCHOR_LEFT_LOWER:ANCHOR_LEFT_UPPER));
-
-                     DeleteHLineSegment("P2_LVL_WAIT");
-                     objChanged = true;
-                  }
-                  else
-                  {
-                     double markP = (st.polState == 1) ? (cLow - InpPriceMarkOffsetATR * curATR) : (cHigh + InpPriceMarkOffsetATR * curATR);
-                     DrawSignal("P2_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, "POL2 Ignoré", (st.polState == 1), curATR);
-                     DeleteHLineSegment("P2_LVL_WAIT");
-                     objChanged = true;
-                  }
-                  st.setupD2.freezeLevel = 0.0;
-                  st.setupD2.extPrice    = (st.polState == 1) ? cHigh : cLow;
-               }
-               else
-               {
-                  color cPol2 = (st.polState == 1) ? InpColorPol2Buy : InpColorPol2Sell;
-                  DrawHLineSegment("P2_LVL_WAIT", st.setupD2.freezeTime, cTime, st.setupD2.freezeLevel, cPol2, STYLE_DOT, 1, "POL2 Entrée si cassure: " + DoubleToString(st.setupD2.freezeLevel, _Digits));
-               }
-            }
-         }
-      }
-
-      // ==============================================================
-      // 2. SYSTÈME ALIGNEMENT (4 MOYENNES : 80 / 320 / 1280 / 5120)
-      // ==============================================================
-      int prevAliHold = st.aliRibbonState;
-      int aliHoldSt   = prevAliHold;
-
-      // Exit from green or red
-      if(aliHoldSt == 1 && ((val1 < val3 && val2 < val3) || val3 < val4)) aliHoldSt = 0;
-      else if(aliHoldSt == -1 && ((val1 > val3 && val2 > val3) || val3 > val4)) aliHoldSt = 0;
-
-      bool aliStrictBull = (val1 > val2 && val2 > val3 && val3 > val4);
-      bool aliStrictBear = (val1 < val2 && val2 < val3 && val3 < val4);
-
-      if(aliHoldSt == 0)
-      {
-         if(aliStrictBull) aliHoldSt = 1;
-         else if(aliStrictBear) aliHoldSt = -1;
-      }
-
-      st.aliRibbonState = aliHoldSt;
-      BufferAliHold[i]  = (double)aliHoldSt;
-
-      // Ruban Alignement (0.5 -> 0.9) : tracé uniquement si InpShowAliRibbon = true
+      // Alignment ribbon (0.5 -> 0.9)
+      BufferAliHold[i] = (double)st.aliRibbonState;
       if(InpShowAliRibbon)
       {
          BufferAliLow[i]   = 0.5;
          BufferAliHigh[i]  = 0.9;
-         BufferAliColor[i] = (aliHoldSt == 1) ? 0 : (aliHoldSt == -1 ? 1 : 2);
+         BufferAliColor[i] = (st.aliRibbonState == 1) ? 0 : (st.aliRibbonState == -1 ? 1 : 2);
       }
       else
       {
@@ -1148,200 +757,171 @@ int OnCalculate(const int rates_total,
          BufferAliColor[i] = 2;
       }
 
-      // Alignment Markers (variables *_p réutilisées)
-      bool prevAliBull = (val1_p > val2_p && val2_p > val3_p && val3_p > val4_p);
-      bool prevAliBear = (val1_p < val2_p && val2_p < val3_p && val3_p < val4_p);
-      bool isNewAliBull = (aliStrictBull && !prevAliBull);
-      bool isNewAliBear = (aliStrictBear && !prevAliBear);
-
-      if(InpShowAlignMarks)
+      // Alignment Markers
+      if(InpShowAlignMarks && ev.isAliStart)
       {
-         bool isAliStart = (aliHoldSt != prevAliHold && (aliHoldSt == 1 || aliHoldSt == -1));
-         if(isAliStart)
+         if(ev.isAliCross1280) BufferCross1280[i] = 1.05;
+         else                  BufferContinuation[i] = 1.05;
+      }
+
+      // Cancellation of waiting lines
+      if(ev.cancelWaitE1)  DeleteHLineSegment("P1_LVL_WAIT");
+      if(ev.cancelWaitD2)  DeleteHLineSegment("P2_LVL_WAIT");
+      if(ev.cancelWaitALI) DeleteHLineSegment("AL_LVL_WAIT");
+
+      // Waiting breakout lines (Armed setups)
+      for(int a = 0; a < ev.numArmed; a++)
+      {
+         int armType = ev.armed[a].type;
+         double armLvl = ev.armed[a].level;
+         datetime aTime = ev.armed[a].freezeTime;
+         if(armType == 1 || armType == 2)
          {
-            bool isCross = (aliHoldSt == 1) ? (val3_p <= val4_p) : (val3_p >= val4_p);
-            if(isCross) BufferCross1280[i] = 1.05;
-            else        BufferContinuation[i] = 1.05;
+            color cPol = (armType == 1) ? ((ev.armed[a].dir == 1) ? InpColorPol1ABuy : InpColorPol1ASell)
+                                        : ((ev.armed[a].dir == 1) ? InpColorPol1BBuy : InpColorPol1BSell);
+            string pName = (armType == 1) ? "POL1-A" : "POL1-B";
+            DrawHLineSegment("P1_LVL_WAIT", aTime, cTime, armLvl, cPol, STYLE_DOT, 1, pName + " Entrée si cassure: " + DoubleToString(armLvl, _Digits));
+         }
+         else if(armType == 3)
+         {
+            color cPol2 = (ev.armed[a].dir == 1) ? InpColorPol2Buy : InpColorPol2Sell;
+            DrawHLineSegment("P2_LVL_WAIT", aTime, cTime, armLvl, cPol2, STYLE_DOT, 1, "POL2 Entrée si cassure: " + DoubleToString(armLvl, _Digits));
+         }
+         else if(armType == 4)
+         {
+            color cAli = (ev.armed[a].dir == 1) ? InpColorAliBuy : InpColorAliSell;
+            DrawHLineSegment("AL_LVL_WAIT", aTime, cTime, armLvl, cAli, STYLE_DOT, 1, "ALI Entrée si cassure: " + DoubleToString(armLvl, _Digits));
          }
       }
 
-      // Alignment Virtual Trade Engine
-      if(InpShowAliSignals)
+      // Trade Entries
+      for(int e = 0; e < ev.numEntries; e++)
       {
-         bool dirAllowed = (InpDirectionALI == DIR_BOTH) || (InpDirectionALI == DIR_BUY_ONLY && aliHoldSt == 1) || (InpDirectionALI == DIR_SELL_ONLY && aliHoldSt == -1);
+         int eType = ev.entries[e].type;
+         int eDir  = ev.entries[e].dir;
+         double entryP = ev.entries[e].entryPrice;
+         double slP    = ev.entries[e].slPrice;
 
-         if(!st.tradeALI.active)
+         if(eType == 1 || eType == 2)
          {
-            if(isNewAliBull && st.aliArmState == 0 && dirAllowed)
-            {
-               st.aliArmState    = 1;
-               st.aliExtPrice    = cHigh;
-               st.aliFreezeLevel = 0.0;
-            }
-            else if(isNewAliBear && st.aliArmState == 0 && dirAllowed)
-            {
-               st.aliArmState    = -1;
-               st.aliExtPrice    = cLow;
-               st.aliFreezeLevel = 0.0;
-            }
+            color cPol = (eType == 1) ? (eDir == 1 ? InpColorPol1ABuy : InpColorPol1ASell)
+                                      : (eDir == 1 ? InpColorPol1BBuy : InpColorPol1BSell);
+            string polName = (eType == 1) ? "POL1-A" : "POL1-B";
+            int aCode = (eDir == 1) ? (eType == 1 ? 233 : 241) : (eType == 1 ? 234 : 242);
+            double markP = (eDir == 1) ? (b.low - InpPriceMarkOffsetATR * curATR) : (b.high + InpPriceMarkOffsetATR * curATR);
+            DrawSignal("P1_E_" + IntegerToString((long)cTime), cTime, markP, aCode, cPol, polName + (eDir==1?" Achat ":" Vente ") + DoubleToString(entryP, _Digits), (eDir == 1), curATR);
 
-            // Cancellation
-            if(st.aliArmState == 1 && !aliStrictBull) { st.aliArmState = 0; st.aliFreezeLevel = 0.0; DeleteHLineSegment("AL_LVL_WAIT"); }
-            if(st.aliArmState == -1 && !aliStrictBear) { st.aliArmState = 0; st.aliFreezeLevel = 0.0; DeleteHLineSegment("AL_LVL_WAIT"); }
-
-            // Pullback
-            if(st.aliArmState == 1)
-            {
-               if(maFastVal > maSigVal && st.aliFreezeLevel == 0.0) st.aliExtPrice = MathMax(st.aliExtPrice, cHigh);
-               else if(maFastVal <= maSigVal && st.aliFreezeLevel == 0.0) { st.aliFreezeLevel = st.aliExtPrice; st.aliFreezeTime = cTime; }
-
-               if(st.aliFreezeLevel > 0.0)
-               {
-                  double plannedSL = (val3 + val4) / 2.0;
-                  if(cHigh > st.aliFreezeLevel)
-                  {
-                     bool passFilt = (!filterActive) ? true : (st.macroUnlocked && (st.macroTrend == 1) && passCloud);
-
-                     if(!passFilt)
-                     {
-                        double markP = cLow - InpPriceMarkOffsetATR * curATR;
-                        DrawSignal("AL_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, isFrench ? "ALI Bloqué" : "ALI Blocked", true, curATR);
-                        DeleteHLineSegment("AL_LVL_WAIT");
-                        objChanged = true;
-                     }
-                     else
-                     {
-                        double entryP = MathMax(cOpen, st.aliFreezeLevel);
-                        double slDist = entryP - plannedSL;
-                        if(plannedSL < entryP && (slDist / entryP) >= (InpMinSLPercent / 100.0))
-                        {
-                           st.tradeALI.active      = true;
-                           st.tradeALI.tradeDir    = 1;
-                           st.tradeALI.subType     = 4;
-                           st.tradeALI.entryTime   = cTime;
-                           st.tradeALI.entryPrice  = entryP;
-                           st.tradeALI.slPrice     = plannedSL;
-                           st.tradeALI.initialRisk = slDist;
-
-                           color cAli = InpColorAliBuy;
-                           double markP = cLow - InpPriceMarkOffsetATR * curATR;
-                           DrawSignal("AL_E_" + IntegerToString((long)cTime), cTime, markP, 233, cAli, "ALI Achat " + DoubleToString(entryP, _Digits), true, curATR);
-
-                           string slTag = "AL_SL_" + IntegerToString((long)cTime);
-                           DrawHLineSegment(slTag, cTime, cTime, plannedSL, cAli, STYLE_SOLID, 2, "SL ALI");
-                           DrawCustomText("AL_SL_TXT_" + IntegerToString((long)cTime), cTime, plannedSL, "ALI SL " + DoubleToString(plannedSL, _Digits), cAli, ANCHOR_LEFT_LOWER);
-                           DeleteHLineSegment("AL_LVL_WAIT");
-                           objChanged = true;
-                        }
-                        else
-                        {
-                           double markP = cLow - InpPriceMarkOffsetATR * curATR;
-                           DrawSignal("AL_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, "ALI Ignoré", true, curATR);
-                           DeleteHLineSegment("AL_LVL_WAIT");
-                           objChanged = true;
-                        }
-                     }
-                     st.aliArmState = 0; st.aliFreezeLevel = 0.0;
-                  }
-                  else
-                  {
-                     DrawHLineSegment("AL_LVL_WAIT", st.aliFreezeTime, cTime, st.aliFreezeLevel, InpColorAliBuy, STYLE_DOT, 1, "ALI Entrée si cassure: " + DoubleToString(st.aliFreezeLevel, _Digits));
-                  }
-               }
-            }
-            else if(st.aliArmState == -1)
-            {
-               if(maFastVal < maSigVal && st.aliFreezeLevel == 0.0) st.aliExtPrice = (st.aliExtPrice == 0.0) ? cLow : MathMin(st.aliExtPrice, cLow);
-               else if(maFastVal >= maSigVal && st.aliFreezeLevel == 0.0) { st.aliFreezeLevel = st.aliExtPrice; st.aliFreezeTime = cTime; }
-
-               if(st.aliFreezeLevel > 0.0)
-               {
-                  double plannedSL = (val3 + val4) / 2.0;
-                  if(cLow < st.aliFreezeLevel)
-                  {
-                     bool passFilt = (!filterActive) ? true : (st.macroUnlocked && (st.macroTrend == -1) && passCloud);
-
-                     if(!passFilt)
-                     {
-                        double markP = cHigh + InpPriceMarkOffsetATR * curATR;
-                        DrawSignal("AL_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, isFrench ? "ALI Bloqué" : "ALI Blocked", false, curATR);
-                        DeleteHLineSegment("AL_LVL_WAIT");
-                        objChanged = true;
-                     }
-                     else
-                     {
-                        double entryP = MathMin(cOpen, st.aliFreezeLevel);
-                        double slDist = plannedSL - entryP;
-                        if(plannedSL > entryP && (slDist / entryP) >= (InpMinSLPercent / 100.0))
-                        {
-                           st.tradeALI.active      = true;
-                           st.tradeALI.tradeDir    = -1;
-                           st.tradeALI.subType     = 4;
-                           st.tradeALI.entryTime   = cTime;
-                           st.tradeALI.entryPrice  = entryP;
-                           st.tradeALI.slPrice     = plannedSL;
-                           st.tradeALI.initialRisk = slDist;
-
-                           color cAli = InpColorAliSell;
-                           double markP = cHigh + InpPriceMarkOffsetATR * curATR;
-                           DrawSignal("AL_E_" + IntegerToString((long)cTime), cTime, markP, 234, cAli, "ALI Vente " + DoubleToString(entryP, _Digits), false, curATR);
-
-                           string slTag = "AL_SL_" + IntegerToString((long)cTime);
-                           DrawHLineSegment(slTag, cTime, cTime, plannedSL, cAli, STYLE_SOLID, 2, "SL ALI");
-                           DrawCustomText("AL_SL_TXT_" + IntegerToString((long)cTime), cTime, plannedSL, "ALI SL " + DoubleToString(plannedSL, _Digits), cAli, ANCHOR_LEFT_UPPER);
-                           DeleteHLineSegment("AL_LVL_WAIT");
-                           objChanged = true;
-                        }
-                        else
-                        {
-                           double markP = cHigh + InpPriceMarkOffsetATR * curATR;
-                           DrawSignal("AL_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, "ALI Ignoré", false, curATR);
-                           DeleteHLineSegment("AL_LVL_WAIT");
-                           objChanged = true;
-                        }
-                     }
-                     st.aliArmState = 0; st.aliFreezeLevel = 0.0;
-                  }
-                  else
-                  {
-                     DrawHLineSegment("AL_LVL_WAIT", st.aliFreezeTime, cTime, st.aliFreezeLevel, InpColorAliSell, STYLE_DOT, 1, "ALI Entrée si cassure: " + DoubleToString(st.aliFreezeLevel, _Digits));
-                  }
-               }
-            }
+            string slTag = "P1_SL_" + IntegerToString((long)cTime);
+            DrawHLineSegment(slTag, cTime, cTime, slP, cPol, STYLE_SOLID, 2, "SL " + polName);
+            DrawCustomText("P1_SL_TXT_" + IntegerToString((long)cTime), cTime, slP, polName + " SL " + DoubleToString(slP, _Digits), cPol, (eDir==1?ANCHOR_LEFT_LOWER:ANCHOR_LEFT_UPPER));
+            DeleteHLineSegment("P1_LVL_WAIT");
+            objChanged = true;
+            ExportSignal("ENTRY", cTime, eType, eDir, entryP, slP, 0.0, 0.0);
          }
-         else // Trade ALI active
+         else if(eType == 3)
          {
-            // CORRECTION 5 : Couleur constante SL ALI
-            color cAli = (st.tradeALI.tradeDir == 1) ? InpColorAliBuy : InpColorAliSell;
-            string slTag = "AL_SL_" + IntegerToString((long)st.tradeALI.entryTime);
-            DrawHLineSegment(slTag, st.tradeALI.entryTime, cTime, st.tradeALI.slPrice, cAli, STYLE_SOLID, 2, "SL ALI");
+            color cPol2 = (eDir == 1) ? InpColorPol2Buy : InpColorPol2Sell;
+            int aCode = 221;
+            double markP = (eDir == 1) ? (b.low - InpPriceMarkOffsetATR * curATR) : (b.high + InpPriceMarkOffsetATR * curATR);
+            DrawSignal("P2_E_" + IntegerToString((long)cTime), cTime, markP, aCode, cPol2, "POL2 " + (eDir==1?"Achat ":"Vente ") + DoubleToString(entryP, _Digits), (eDir == 1), curATR);
 
-            bool slHit = (cTime > st.tradeALI.entryTime) ? ((st.tradeALI.tradeDir == 1) ? (cLow <= st.tradeALI.slPrice) : (cHigh >= st.tradeALI.slPrice)) : false;
-            bool ribbonExit = (st.tradeALI.tradeDir == 1) ? (aliHoldSt <= 0) : (aliHoldSt >= 0);
+            string slTag = "P2_SL_" + IntegerToString((long)cTime);
+            DrawHLineSegment(slTag, cTime, cTime, slP, cPol2, STYLE_SOLID, 2, "SL POL2");
+            DrawCustomText("P2_SL_TXT_" + IntegerToString((long)cTime), cTime, slP, "POL2 SL " + DoubleToString(slP, _Digits), cPol2, (eDir==1?ANCHOR_LEFT_LOWER:ANCHOR_LEFT_UPPER));
+            DeleteHLineSegment("P2_LVL_WAIT");
+            objChanged = true;
+            ExportSignal("ENTRY", cTime, eType, eDir, entryP, slP, 0.0, 0.0);
+         }
+         else if(eType == 4)
+         {
+            color cAli = (eDir == 1) ? InpColorAliBuy : InpColorAliSell;
+            double markP = (eDir == 1) ? (b.low - InpPriceMarkOffsetATR * curATR) : (b.high + InpPriceMarkOffsetATR * curATR);
+            DrawSignal("AL_E_" + IntegerToString((long)cTime), cTime, markP, (eDir == 1 ? 233 : 234), cAli, "ALI " + (eDir==1?"Achat ":"Vente ") + DoubleToString(entryP, _Digits), (eDir == 1), curATR);
 
-            if(slHit)
-            {
-               double exitP = (st.tradeALI.tradeDir == 1) ? MathMin(cOpen, st.tradeALI.slPrice) : MathMax(cOpen, st.tradeALI.slPrice);
-               DrawSignal("AL_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrRed, "ALI Stop -1.0R", (st.tradeALI.tradeDir == 1), curATR);
-               st.tradeALI.active = false;
-               st.tradeALI.exitReason = 1; // SL
-               st.tradeALI.exitR = -1.0;
-               objChanged = true;
-            }
-            else if(ribbonExit)
-            {
-               double exitP = cClose;
-               double rRes  = (exitP - st.tradeALI.entryPrice) * (double)st.tradeALI.tradeDir / st.tradeALI.initialRisk;
-               string sign  = (rRes > 0.0) ? "+" : "";
-               DrawSignal("AL_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrOrange, StringFormat("ALI %s%.1fR", sign, rRes), (st.tradeALI.tradeDir == 1), curATR);
-               st.tradeALI.active = false;
-               
-               // Distinction de cause : pullback profond vs croisement 1280-5120
-               bool deepCross = (val3 < val4 && st.tradeALI.tradeDir == 1) || (val3 > val4 && st.tradeALI.tradeDir == -1);
-               st.tradeALI.exitReason = deepCross ? 4 : 3;
-               st.tradeALI.exitR = rRes;
-               objChanged = true;
-            }
+            string slTag = "AL_SL_" + IntegerToString((long)cTime);
+            DrawHLineSegment(slTag, cTime, cTime, slP, cAli, STYLE_SOLID, 2, "SL ALI");
+            DrawCustomText("AL_SL_TXT_" + IntegerToString((long)cTime), cTime, slP, "ALI SL " + DoubleToString(slP, _Digits), cAli, (eDir==1?ANCHOR_LEFT_LOWER:ANCHOR_LEFT_UPPER));
+            DeleteHLineSegment("AL_LVL_WAIT");
+            objChanged = true;
+            ExportSignal("ENTRY", cTime, eType, eDir, entryP, slP, 0.0, 0.0);
+         }
+      }
+
+      // Ignored / Blocked setups
+      for(int g = 0; g < ev.numIgnored; g++)
+      {
+         int iType = ev.ignored[g].type;
+         int iDir  = ev.ignored[g].dir;
+         double markP = (iDir == 1) ? (b.low - InpPriceMarkOffsetATR * curATR) : (b.high + InpPriceMarkOffsetATR * curATR);
+
+         if(iType == 1)
+         {
+            DrawSignal("P1_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, "POL1 Ignoré", (iDir == 1), curATR);
+            DeleteHLineSegment("P1_LVL_WAIT");
+            objChanged = true;
+         }
+         else if(iType == 3)
+         {
+            DrawSignal("P2_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, "POL2 Ignoré", (iDir == 1), curATR);
+            DeleteHLineSegment("P2_LVL_WAIT");
+            objChanged = true;
+         }
+         else if(iType == 4)
+         {
+            string txt = ev.ignored[g].blocked ? (isFrench ? "ALI Bloqué" : "ALI Blocked") : "ALI Ignoré";
+            DrawSignal("AL_IGN_" + IntegerToString((long)cTime), cTime, markP, 251, clrGray, txt, (iDir == 1), curATR);
+            DeleteHLineSegment("AL_LVL_WAIT");
+            objChanged = true;
+         }
+      }
+
+      // Trade Exits
+      for(int x = 0; x < ev.numExits; x++)
+      {
+         int xType     = ev.exits[x].type;
+         int xDir      = ev.exits[x].dir;
+         double exitP  = ev.exits[x].exitPrice;
+         double slP    = ev.exits[x].slPrice;
+         double exitR  = ev.exits[x].exitR;
+         int reason    = ev.exits[x].reason;
+         datetime eTime = ev.exits[x].entryTime;
+
+         string sign = (exitR > 0.0) ? "+" : "";
+
+         if(xType == 1 || xType == 2)
+         {
+            color cPol1 = (xDir == 1) ? ((xType == 1) ? InpColorPol1ABuy : InpColorPol1BBuy)
+                                      : ((xType == 1) ? InpColorPol1ASell : InpColorPol1BSell);
+            DrawHLineSegment("P1_SL_" + IntegerToString((long)eTime), eTime, cTime, slP, cPol1, STYLE_SOLID, 2, "SL POL1");
+            string lbl = (xType == 1) ? "POL1-A" : "POL1-B";
+            if(reason == 1)
+               DrawSignal("P1_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrRed, lbl + " Stop -1.0R", (xDir == 1), curATR);
+            else
+               DrawSignal("P1_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrDarkOrange, StringFormat("%s %s%.1fR", lbl, sign, exitR), (xDir == 1), curATR);
+            objChanged = true;
+            ExportSignal("EXIT", cTime, xType, xDir, 0.0, slP, exitP, exitR);
+         }
+         else if(xType == 3)
+         {
+            color cPol2 = (xDir == 1) ? InpColorPol2Buy : InpColorPol2Sell;
+            DrawHLineSegment("P2_SL_" + IntegerToString((long)eTime), eTime, cTime, slP, cPol2, STYLE_SOLID, 2, "SL POL2");
+            if(reason == 1)
+               DrawSignal("P2_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrRed, "POL2 Stop -1.0R", (xDir == 1), curATR);
+            else
+               DrawSignal("P2_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrDarkOrange, StringFormat("POL2 %s%.1fR", sign, exitR), (xDir == 1), curATR);
+            objChanged = true;
+            ExportSignal("EXIT", cTime, xType, xDir, 0.0, slP, exitP, exitR);
+         }
+         else if(xType == 4)
+         {
+            color cAli = (xDir == 1) ? InpColorAliBuy : InpColorAliSell;
+            DrawHLineSegment("AL_SL_" + IntegerToString((long)eTime), eTime, cTime, slP, cAli, STYLE_SOLID, 2, "SL ALI");
+            if(reason == 1)
+               DrawSignal("AL_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrRed, "ALI Stop -1.0R", (xDir == 1), curATR);
+            else
+               DrawSignal("AL_X_" + IntegerToString((long)cTime), cTime, exitP, 251, clrOrange, StringFormat("ALI %s%.1fR", sign, exitR), (xDir == 1), curATR);
+            objChanged = true;
+            ExportSignal("EXIT", cTime, xType, xDir, 0.0, slP, exitP, exitR);
          }
       }
 
