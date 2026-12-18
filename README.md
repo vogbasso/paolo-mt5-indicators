@@ -65,6 +65,14 @@ Le système le plus complet et le plus performant de la suite : un seul indicate
 | **Paolo Cloud Traversal** | Binary trend ribbon (MA20 vs 1280 / 5120 cloud) with one trade per trend, far-cloud stop, TP1 1:1, TP2 1:3 and final exit on cloud re-crossing. | [Read Docs](docs/Paolo_Cloud_Traversal.md) · [Backtest](docs/backtests/Backtest_Paolo_Cloud_Traversal.md) | Quantitative Core |
 
 
+## 🤖 Expert Advisors (EAs)
+
+| Expert Advisor | Role & Execution Engine | Documentation |
+| :--- | :--- | :---: |
+| **Paolo Polarity + Alignment EA** | Automated execution of the flagship system: stop pending orders, dynamic risk/lot sizing, optional polarity exits, daily loss safeguards, shared calculation engine (`PolarityAlignmentEngine.mqh`). | [Read Docs](docs/Paolo_Polarity_Alignment_EA.md) |
+
+---
+
 ## 📈 Backtests
 
 Historical backtests of the trading systems (methodology, data, limitations and results): [docs/backtests](docs/backtests/README.md). Past performance does not guarantee future results.
